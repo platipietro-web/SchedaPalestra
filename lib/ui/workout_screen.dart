@@ -266,7 +266,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       HapticFeedback.selectionClick();
       _snack(
         ScaffoldMessenger.of(context),
-        '${e.name} è completato. Usa ⋮ per correggere le serie.',
+        '${e.name} è completato. Usa {menu} per correggere le serie.',
       );
       return;
     }
@@ -322,7 +322,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(text),
+          content: IconText(text),
           duration: const Duration(seconds: 3),
           persist: false,
           action: undo == null
@@ -592,9 +592,9 @@ class _Hint extends StatelessWidget {
           Icon(Icons.touch_app_outlined, color: scheme.primary),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
+            child: IconText(
               'Apri un esercizio, regola peso e ripetizioni e premi '
-              '"Serie fatta": il recupero parte da solo. Con ⋮ correggi le '
+              '"Serie fatta": il recupero parte da solo. Con {menu} correggi le '
               'serie già fatte.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,

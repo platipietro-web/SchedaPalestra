@@ -12,7 +12,7 @@ const String kOwnerName = 'Pietro Plati';
 // TODO(pietro): sostituire con l'indirizzo dedicato all'app.
 const String kContactEmail = 'INDIRIZZO-DA-DEFINIRE@example.com';
 
-const String kPrivacyLastUpdate = '20 novembre 2026';
+const String kPrivacyLastUpdate = '25 novembre 2026';
 
 class PolicySection {
   const PolicySection(this.title, this.paragraphs);
@@ -87,12 +87,11 @@ const List<PolicySection> kPrivacyPolicy = [
         'anomali e prestazioni (ad esempio modello del dispositivo e versione '
         'di iOS). Non contengono i tuoi dati di allenamento. Puoi disattivarli '
         'in Impostazioni > Privacy e sicurezza > Analisi e miglioramenti.',
-    '**Versione web.** Per funzionare, il browser scarica alcuni componenti '
-        'tecnici (motore grafico e caratteri tipografici) dai server di Google '
-        '(gstatic.com), che in quel momento ricevono l\'indirizzo IP. Inoltre, '
-        'come per qualsiasi sito, il servizio che ospita le pagine registra '
-        'dati tecnici della connessione (indirizzo IP, data e ora, tipo di '
-        'browser) per sicurezza e funzionamento.',
+    '**Versione web.** Tutto ciò che serve all\'app (motore grafico, caratteri '
+        'tipografici, icone) viene caricato dal sito che la ospita, senza '
+        'richieste a servizi di terzi. Come per qualsiasi sito, il servizio che '
+        'ospita le pagine registra dati tecnici della connessione (indirizzo IP, '
+        'data e ora, tipo di browser) per sicurezza e funzionamento.',
   ]),
   PolicySection('Finalità e basi giuridiche', [
     'Lo sviluppatore non tratta i dati che inserisci nell\'app. I soli '
@@ -112,8 +111,9 @@ const List<PolicySection> kPrivacyPolicy = [
   ]),
   PolicySection('Trasferimenti fuori dall\'Unione europea', [
     'Lo sviluppatore non trasferisce dati. I servizi di terzi eventualmente '
-        'coinvolti (Apple, Google per la versione web, il servizio con cui '
-        'scegli di condividere un file, il fornitore di posta elettronica) '
+        'coinvolti (Apple, il servizio che ospita la versione web, il servizio '
+        'con cui scegli di condividere un file, il fornitore di posta '
+        'elettronica) '
         'possono trattare dati anche fuori dall\'Unione europea, con le '
         'garanzie previste dal GDPR (ad esempio decisioni di adeguatezza come '
         'l\'EU-US Data Privacy Framework o clausole contrattuali standard).',

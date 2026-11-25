@@ -60,9 +60,9 @@ class EditDayScreen extends StatelessWidget {
                     buildDefaultDragHandles: false,
                     header: Padding(
                       padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-                      child: Text(
-                        "Tocca un esercizio per modificarlo. Trascina ≡ per "
-                        "cambiare l'ordine.",
+                      child: IconText(
+                        "Tocca un esercizio per modificarlo. Trascina {drag} "
+                        "per cambiare l'ordine.",
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),

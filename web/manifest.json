@@ -3,7 +3,7 @@
     "short_name": "Scheda Palestra",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#1A110D",
+    "background_color": "#141211",
     "theme_color": "#E8590C",
     "description": "Scheda palestra interattiva: segna le serie e parte il recupero",
     "orientation": "portrait-primary",

@@ -25,6 +25,47 @@ class ResponsiveBody extends StatelessWidget {
   }
 }
 
+/// Testo con icone al posto dei segnaposto, es. "Trascina {drag} per
+/// riordinare": mostra la stessa icona del pulsante a cui ci si riferisce.
+class IconText extends StatelessWidget {
+  const IconText(this.text, {super.key, this.style, this.textAlign});
+
+  final String text;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+
+  static const _icons = {
+    'menu': (Icons.more_vert, 'tre puntini'),
+    'drag': (Icons.drag_handle, 'maniglia'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final effective = DefaultTextStyle.of(context).style.merge(style);
+    final spans = <InlineSpan>[];
+    var last = 0;
+    for (final m in RegExp(r'\{(\w+)\}').allMatches(text)) {
+      final icon = _icons[m.group(1)];
+      if (icon == null) continue;
+      if (m.start > last) spans.add(TextSpan(text: text.substring(last, m.start)));
+      spans.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Icon(
+            icon.$1,
+            size: (effective.fontSize ?? 14) * 1.3,
+            color: effective.color,
+            semanticLabel: icon.$2,
+          ),
+        ),
+      );
+      last = m.end;
+    }
+    if (last < text.length) spans.add(TextSpan(text: text.substring(last)));
+    return Text.rich(TextSpan(children: spans), style: style, textAlign: textAlign);
+  }
+}
+
 /// Dialogo con un campo di testo (nuovo nome, rinomina...).
 Future<String?> showTextDialog(
   BuildContext context, {

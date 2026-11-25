@@ -19,6 +19,15 @@ for size in (192, 512):
     icon = base.resize((size, size), Image.LANCZOS)
     icon.save(f'web/icons/Icon-{size}.png')
     icon.save(f'web/icons/Icon-maskable-{size}.png')
+# Schermata di avvio iOS: il logo con angoli arrotondati, 120 pt.
+launch = 'ios/Runner/Assets.xcassets/LaunchImage.imageset'
+for scale, name in [(1, 'LaunchImage.png'), (2, 'LaunchImage@2x.png'), (3, 'LaunchImage@3x.png')]:
+    px = 120 * scale
+    m = Image.new('L', (px * 4, px * 4), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, px * 4 - 1, px * 4 - 1), radius=int(px * 4 * 0.225), fill=255)
+    img = base.resize((px, px), Image.LANCZOS)
+    img.putalpha(m.resize((px, px), Image.LANCZOS))
+    img.save(f'{launch}/{name}')
 # Favicon con angoli arrotondati.
 fav = base.resize((64, 64), Image.LANCZOS)
 mask = Image.new('L', (256, 256), 0)

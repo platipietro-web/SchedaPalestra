@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'app_scope.dart';
@@ -14,6 +16,13 @@ import 'services/rest_timer.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Licenza del carattere Inter (le librerie si registrano da sole).
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(
+      const ['Inter (carattere tipografico)'],
+      await rootBundle.loadString('assets/fonts/Inter-LICENSE.txt'),
+    );
+  });
 
   final store = await SharedPrefsStore.open();
   final notifications = RestNotifications();

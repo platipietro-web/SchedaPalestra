@@ -232,8 +232,13 @@ class _Benefit extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
       decoration: BoxDecoration(
-        color: highlighted ? scheme.primaryContainer : scheme.surfaceContainerHigh,
+        color: highlighted
+            ? scheme.primaryContainer
+            : Surfaces.fromContext(context).card,
         borderRadius: BorderRadius.circular(16),
+        border: highlighted
+            ? null
+            : Border.all(color: Surfaces.fromContext(context).border),
       ),
       child: Row(
         children: [
@@ -241,7 +246,9 @@ class _Benefit extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: highlighted ? scheme.surface : scheme.surfaceContainerHighest,
+              color: highlighted
+                  ? scheme.surface
+                  : Surfaces.fromContext(context).inset,
               shape: BoxShape.circle,
             ),
             child: Icon(icon, color: scheme.primary),
@@ -370,7 +377,8 @@ class _BuyBar extends StatelessWidget {
     }
 
     return Material(
-      color: scheme.surfaceContainerLow,
+      color: Surfaces.fromContext(context).card,
+      shape: Border(top: BorderSide(color: Surfaces.fromContext(context).border)),
       child: SafeArea(
         top: false,
         child: ResponsiveBody(

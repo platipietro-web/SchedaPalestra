@@ -42,7 +42,7 @@ Nelle build di sviluppo (debug) c'è "Simula Pro" in Impostazioni e "Simula acqu
 | Grafici | per esercizio: peso massimo, massimale stimato (Epley), volume (o ripetizioni per gli esercizi a corpo libero); record, ultima volta, progresso |
 | Backup | file con tutte le schede e lo storico; il ripristino **aggiunge** ciò che manca e non cancella niente |
 | Impostazioni | aspetto automatico/chiaro/scuro, colore, backup, importa, ripristina acquisti |
-| Aspetto | tema chiaro/scuro automatico, layout centrato sul PC |
+| Aspetto | carattere Inter incluso nell'app, card chiare con bordo sottile su sfondo grigio caldo, tema chiaro/scuro automatico, layout centrato sul PC |
 
 ## Avvio
 
@@ -120,7 +120,7 @@ ios/Runner/RestActivityController.swift  Live Activity: coda delle serie, Fatta,
 - [ ] Prova su un iPhone vero (le notifiche a schermo bloccato non si possono verificare nel simulatore).
 
 **Web**
-- [ ] `flutter build web --release` e pubblicazione della cartella `build/web` su un hosting statico gratuito (GitHub Pages, Netlify, Cloudflare Pages). Così diventano pubbliche anche `privacy.html` e `supporto.html`, i cui indirizzi vanno inseriti su App Store Connect.
+- [ ] `./tool/build_web.sh` (non `flutter build web` da solo: lo script carica motore grafico e caratteri dal tuo sito invece che da Google, come dichiarato nella privacy) e pubblicazione della cartella `build/web` su un hosting statico gratuito (GitHub Pages, Netlify, Cloudflare Pages). Così diventano pubbliche anche `privacy.html` e `supporto.html`, i cui indirizzi vanno inseriti su App Store Connect.
 
 **Possibili aggiunte dopo**
 - Inglese (adesso l'app è solo in italiano).

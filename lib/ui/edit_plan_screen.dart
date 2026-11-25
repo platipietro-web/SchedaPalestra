@@ -119,10 +119,10 @@ class _PlanHeader extends StatelessWidget {
           const SizedBox(height: 20),
           Text('Giorni', style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
-          Text(
+          IconText(
             plan.days.isEmpty
                 ? 'Aggiungi i giorni della tua scheda, es. A, B e C.'
-                : 'Tocca un giorno per i suoi esercizi. Trascina ≡ per riordinare.',
+                : 'Tocca un giorno per i suoi esercizi. Trascina {drag} per riordinare.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

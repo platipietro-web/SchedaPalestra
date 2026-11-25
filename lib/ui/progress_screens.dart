@@ -127,7 +127,7 @@ class HiddenHistoryCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Card(
-      color: scheme.surfaceContainerLow,
+      color: Surfaces.fromContext(context).inset,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(kRadius),
         side: BorderSide(color: scheme.outlineVariant),
@@ -261,7 +261,7 @@ class _DeltaBadge extends StatelessWidget {
     final theme = Theme.of(context);
     final up = d > 0;
     final done = DoneColors.fromContext(context);
-    final color = up ? done.container : theme.colorScheme.surfaceContainerHighest;
+    final color = up ? done.container : Surfaces.fromContext(context).inset;
     final onColor = up ? done.onContainer : theme.colorScheme.onSurfaceVariant;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -698,8 +698,11 @@ class _StatTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
-        color: positive ? done.container : theme.colorScheme.surfaceContainerHigh,
+        color: positive ? done.container : Surfaces.fromContext(context).card,
         borderRadius: BorderRadius.circular(16),
+        border: positive
+            ? null
+            : Border.all(color: Surfaces.fromContext(context).border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -835,7 +838,7 @@ class _ProgressChart extends StatelessWidget {
                       radius: 6,
                       color: scheme.primary,
                       strokeWidth: 2,
-                      strokeColor: scheme.surface,
+                      strokeColor: Surfaces.fromContext(context).card,
                     ),
                   ),
                 ),
@@ -879,7 +882,7 @@ class _ProgressChart extends StatelessWidget {
                   radius: 4,
                   color: scheme.primary,
                   strokeWidth: 2,
-                  strokeColor: scheme.surfaceContainerHigh,
+                  strokeColor: Surfaces.fromContext(context).card,
                 ),
               ),
               belowBarData: BarAreaData(

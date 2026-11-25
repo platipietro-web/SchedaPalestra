@@ -31,7 +31,7 @@ class SetChips extends StatelessWidget {
         doneColors.onContainer,
       ),
       SetChipsStyle.neutral => (
-        theme.colorScheme.surfaceContainerHighest,
+        Surfaces.fromContext(context).inset,
         theme.colorScheme.onSurface,
       ),
     };

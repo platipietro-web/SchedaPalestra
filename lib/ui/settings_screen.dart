@@ -10,6 +10,7 @@ import 'common.dart';
 import 'privacy_screen.dart';
 import 'pro_screen.dart';
 import 'theme.dart';
+import 'widgets/app_logo.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -150,6 +151,21 @@ class SettingsScreen extends StatelessWidget {
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(builder: (_) => const PrivacyScreen()),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.description_outlined),
+                        title: const Text('Licenze open source'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => showLicensePage(
+                          context: context,
+                          applicationName: kAppName,
+                          applicationLegalese: '© 2026 $kOwnerName',
+                          applicationIcon: const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: AppLogo(size: 64),
+                          ),
                         ),
                       ),
                       const Divider(height: 1),

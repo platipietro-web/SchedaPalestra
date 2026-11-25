@@ -60,11 +60,8 @@ class ExerciseCard extends StatelessWidget {
     final completed = remaining <= 0;
     final open = expanded && !completed;
 
-    final background = completed
-        ? doneColors.container
-        : open
-        ? scheme.surfaceContainerHighest
-        : scheme.surfaceContainerHigh;
+    final surfaces = Surfaces.fromContext(context);
+    final background = completed ? doneColors.container : surfaces.card;
     final onBackground = completed ? doneColors.onContainer : scheme.onSurface;
     final muted = completed
         ? doneColors.onContainer.withValues(alpha: 0.75)
@@ -89,9 +86,23 @@ class ExerciseCard extends StatelessWidget {
           color: background,
           borderRadius: BorderRadius.circular(kRadius),
           border: Border.all(
-            color: open ? scheme.primary : Colors.transparent,
-            width: 2,
+            color: open
+                ? scheme.primary
+                : completed
+                ? Colors.transparent
+                : surfaces.border,
+            width: open ? 2 : 1,
           ),
+          // L'esercizio aperto "si stacca" appena dallo sfondo (in chiaro).
+          boxShadow: open && theme.brightness == Brightness.light
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.07),
+                    blurRadius: 20,
+                    offset: const Offset(0, 6),
+                  ),
+                ]
+              : const [],
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -265,7 +276,7 @@ class _NextSetPanel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
       decoration: BoxDecoration(
-        color: scheme.surface,
+        color: Surfaces.fromContext(context).inset,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
