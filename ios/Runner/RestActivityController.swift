@@ -1,0 +1,436 @@
+import ActivityKit
+import Flutter
+import UIKit
+import UserNotifications
+
+/// Esegue i pulsanti della Live Activity (nell'app, anche se è chiusa).
+enum RestIntentHandler {
+  static func completeSet() async {
+    await RestActivityController.shared.completeSetFromLockScreen()
+  }
+
+  static func adjustWeight(direction: Int) async {
+    await RestActivityController.shared.adjustWeightFromLockScreen(direction: direction)
+  }
+
+  static func skip() async {
+    await RestActivityController.shared.skipFromLockScreen()
+  }
+
+  static func add(seconds: Int) async {
+    await RestActivityController.shared.addFromLockScreen(seconds: seconds)
+  }
+}
+
+/// Serie che mancano, nell'ordine in cui farle (preparata da Flutter:
+/// AppState.liveQueue).
+struct LiveQueue: Codable {
+  var planId: String
+  var dayId: String
+  var dayName: String
+  var total: Int
+  var done: Int
+  var steps: [LiveStep]
+}
+
+struct LiveStep: Codable {
+  var exerciseId: String
+  var name: String
+  var set: Int
+  var sets: Int
+  var kg: Double?
+  var reps: Int?
+  var repsLabel: String
+  var rest: Int
+  var step: Double?
+
+  /// "Panca piana · serie 3 di 4" (come AppState.nextSetLabel).
+  var label: String { "\(name) · serie \(set) di \(sets)" }
+
+  /// "Serie 3 di 4 · 10 rip.".
+  var info: String {
+    repsLabel.isEmpty ? "Serie \(set) di \(sets)" : "Serie \(set) di \(sets) · \(repsLabel)"
+  }
+}
+
+/// Ponte tra Flutter e la Live Activity dell'allenamento.
+///
+/// Flutter manda la coda delle serie e il recupero con "update", oppure
+/// "end". I pulsanti sulla schermata di blocco modificano direttamente
+/// allenamento, recupero e coda salvati (le stesse chiavi che Flutter usa in
+/// UserDefaults) e la notifica di fine recupero; poi avvisano Flutter con
+/// "sessionChanged", che rilegge tutto.
+final class RestActivityController {
+  static let shared = RestActivityController()
+
+  private var channel: FlutterMethodChannel?
+
+  // Chiavi condivise con Flutter (AppState e RestTimer).
+  private let sessionKey = "allenamento_v1"
+  private let restKey = "recupero_v1"
+  private let queueKey = "coda_live_v1"
+  /// Id della notifica di fine recupero (RestNotifications).
+  private let notificationId = "1"
+  private let defaultAccent = 0xFFE8_590C
+
+  private let iso: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return f
+  }()
+
+  func attach(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "scheda_palestra/live_activity",
+      binaryMessenger: messenger
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else {
+        result(nil)
+        return
+      }
+      switch call.method {
+      case "update":
+        if #available(iOS 16.2, *), let args = call.arguments as? [String: Any] {
+          self.update(args)
+        }
+        result(nil)
+      case "end":
+        UserDefaults.standard.removeObject(forKey: self.queueKey)
+        if #available(iOS 16.2, *) {
+          self.endAll()
+        }
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.channel = channel
+  }
+
+  // MARK: - Stato mostrato
+
+  @available(iOS 16.1, *)
+  private func makeState(
+    queue: LiveQueue?,
+    restStart: Date?,
+    restEnd: Date?,
+    finished: Bool,
+    accent: Int
+  ) -> RestActivityAttributes.ContentState {
+    let step = queue?.steps.first
+    return RestActivityAttributes.ContentState(
+      progress: queue.map { "\($0.done)/\($0.total) serie" } ?? "",
+      restStart: restStart,
+      restEnd: restEnd,
+      finished: finished || (queue?.steps.isEmpty ?? false),
+      accent: accent,
+      hasStep: step != nil,
+      stepName: step?.name ?? "",
+      stepInfo: step?.info ?? "",
+      stepWeight: formatWeight(step?.kg)
+    )
+  }
+
+  // MARK: - Da Flutter
+
+  @available(iOS 16.2, *)
+  private func update(_ args: [String: Any]) {
+    func date(_ key: String) -> Date? {
+      guard let ms = args[key] as? NSNumber else { return nil }
+      return Date(timeIntervalSince1970: ms.doubleValue / 1000)
+    }
+    var queue: LiveQueue?
+    if let raw = args["queue"],
+      let data = try? JSONSerialization.data(withJSONObject: raw),
+      let decoded = try? JSONDecoder().decode(LiveQueue.self, from: data)
+    {
+      queue = decoded
+      saveQueue(decoded)
+    }
+    let dayName = args["dayName"] as? String ?? queue?.dayName ?? ""
+    let state = makeState(
+      queue: queue,
+      restStart: date("restStartMs"),
+      restEnd: date("restEndMs"),
+      finished: args["finished"] as? Bool ?? false,
+      accent: (args["accent"] as? NSNumber)?.intValue ?? defaultAccent
+    )
+    let content = ActivityContent(state: state, staleDate: state.restEnd)
+    let activities = Activity<RestActivityAttributes>.activities
+    if let current = activities.first(where: {
+      $0.attributes.dayName == dayName && $0.activityState == .active
+    }) {
+      Task { await current.update(content) }
+      for other in activities where other.id != current.id {
+        Task { await other.end(nil, dismissalPolicy: .immediate) }
+      }
+      return
+    }
+    for other in activities {
+      Task { await other.end(nil, dismissalPolicy: .immediate) }
+    }
+    guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+    do {
+      _ = try Activity.request(
+        attributes: RestActivityAttributes(dayName: dayName),
+        content: content,
+        pushType: nil
+      )
+    } catch {
+      NSLog("Live Activity non avviata: \(error)")
+    }
+  }
+
+  @available(iOS 16.2, *)
+  private func endAll() {
+    for activity in Activity<RestActivityAttributes>.activities {
+      Task { await activity.end(nil, dismissalPolicy: .immediate) }
+    }
+  }
+
+  // MARK: - Pulsanti sulla schermata di blocco
+
+  /// "Fatta": registra la prima serie della coda e fa partire il recupero.
+  func completeSetFromLockScreen() async {
+    guard var queue = loadQueue(), !queue.steps.isEmpty,
+      var session = loadJSON(sessionKey),
+      session["planId"] as? String == queue.planId,
+      session["dayId"] as? String == queue.dayId
+    else { return }
+
+    let step = queue.steps.removeFirst()
+    let now = Date()
+
+    // Allenamento: stessa forma di SetLog.toJson in Flutter.
+    var entry: [String: Any] = ["at": iso.string(from: now)]
+    if let kg = step.kg { entry["kg"] = kg }
+    if let reps = step.reps { entry["rip"] = reps }
+    var sets = session["sets"] as? [String: Any] ?? [:]
+    var list = sets[step.exerciseId] as? [Any] ?? []
+    list.append(entry)
+    sets[step.exerciseId] = list
+    session["sets"] = sets
+    session["updatedAt"] = iso.string(from: now)
+    saveJSON(session, sessionKey)
+
+    queue.done += 1
+    saveQueue(queue)
+
+    // Recupero (se c'è una serie dopo questa).
+    var restStart: Date?
+    var restEnd: Date?
+    if let next = queue.steps.first, step.rest > 0 {
+      let end = now.addingTimeInterval(TimeInterval(step.rest))
+      restStart = now
+      restEnd = end
+      saveJSON(
+        [
+          "fine": iso.string(from: end),
+          "fineMs": Int64(end.timeIntervalSince1970 * 1000),
+          "totale": step.rest,
+          "prossimo": next.label,
+        ],
+        restKey
+      )
+      await scheduleRestNotification(at: end, label: next.label)
+    } else {
+      UserDefaults.standard.removeObject(forKey: restKey)
+      UNUserNotificationCenter.current()
+        .removePendingNotificationRequests(withIdentifiers: [notificationId])
+    }
+
+    if #available(iOS 16.2, *) {
+      for activity in Activity<RestActivityAttributes>.activities {
+        let state = makeState(
+          queue: queue,
+          restStart: restStart,
+          restEnd: restEnd,
+          finished: queue.steps.isEmpty,
+          accent: activity.content.state.accent
+        )
+        await activity.update(ActivityContent(state: state, staleDate: restEnd))
+      }
+    }
+    notifyFlutter("sessionChanged")
+  }
+
+  /// − / + peso della prossima serie; vale anche per le serie successive
+  /// dello stesso esercizio (come nell'app).
+  func adjustWeightFromLockScreen(direction: Int) async {
+    guard var queue = loadQueue(), let first = queue.steps.first else { return }
+    let kg = stepWeight(first.kg, direction: direction, step: first.step)
+    for i in queue.steps.indices where queue.steps[i].exerciseId == first.exerciseId {
+      queue.steps[i].kg = kg
+    }
+    saveQueue(queue)
+
+    // Nell'app: valori scelti per le prossime serie (WorkoutSession.next).
+    if var session = loadJSON(sessionKey) {
+      var values: [String: Any] = [:]
+      if let kg { values["kg"] = kg }
+      if let reps = first.reps { values["rip"] = reps }
+      var next = session["next"] as? [String: Any] ?? [:]
+      next[first.exerciseId] = values
+      session["next"] = next
+      session["updatedAt"] = iso.string(from: Date())
+      saveJSON(session, sessionKey)
+    }
+
+    if #available(iOS 16.2, *) {
+      for activity in Activity<RestActivityAttributes>.activities {
+        var state = activity.content.state
+        state.stepWeight = formatWeight(kg)
+        await activity.update(ActivityContent(state: state, staleDate: state.restEnd))
+      }
+    }
+    notifyFlutter("sessionChanged")
+  }
+
+  func skipFromLockScreen() async {
+    UserDefaults.standard.removeObject(forKey: restKey)
+    UNUserNotificationCenter.current()
+      .removePendingNotificationRequests(withIdentifiers: [notificationId])
+    if #available(iOS 16.2, *) {
+      for activity in Activity<RestActivityAttributes>.activities {
+        var state = activity.content.state
+        state.restStart = nil
+        state.restEnd = nil
+        await activity.update(ActivityContent(state: state, staleDate: nil))
+      }
+    }
+    notifyFlutter("restChanged")
+  }
+
+  func addFromLockScreen(seconds: Int) async {
+    guard var json = loadJSON(restKey),
+      let endMs = (json["fineMs"] as? NSNumber)?.doubleValue
+    else { return }
+    let oldEnd = Date(timeIntervalSince1970: endMs / 1000)
+    guard oldEnd > Date() else { return }  // recupero già finito
+    let newEnd = oldEnd.addingTimeInterval(TimeInterval(seconds))
+
+    json["fineMs"] = Int64(newEnd.timeIntervalSince1970 * 1000)
+    json["fine"] = iso.string(from: newEnd)
+    json["totale"] = ((json["totale"] as? NSNumber)?.intValue ?? 0) + seconds
+    saveJSON(json, restKey)
+
+    await moveRestNotification(to: newEnd)
+    if #available(iOS 16.2, *) {
+      for activity in Activity<RestActivityAttributes>.activities {
+        var state = activity.content.state
+        state.restEnd = newEnd
+        await activity.update(ActivityContent(state: state, staleDate: newEnd))
+      }
+    }
+    notifyFlutter("restChanged")
+  }
+
+  // MARK: - Notifica di fine recupero
+
+  /// Stessi testi di RestNotifications in Flutter. Riconosciuta da
+  /// AppDelegate per farla suonare anche con l'app aperta.
+  private func scheduleRestNotification(at date: Date, label: String) async {
+    let content = UNMutableNotificationContent()
+    content.title = "Recupero finito 💪"
+    content.body = label.isEmpty ? "Vai con la prossima serie!" : "Ora: \(label)"
+    content.sound = .default
+    content.userInfo = [Self.restNotificationMarker: true]
+    let center = UNUserNotificationCenter.current()
+    center.removePendingNotificationRequests(withIdentifiers: [notificationId])
+    try? await center.add(
+      UNNotificationRequest(
+        identifier: notificationId,
+        content: content,
+        trigger: UNTimeIntervalNotificationTrigger(
+          timeInterval: max(1, date.timeIntervalSinceNow),
+          repeats: false
+        )
+      )
+    )
+  }
+
+  static let restNotificationMarker = "schedaPalestraRecupero"
+
+  /// Sposta la notifica di fine recupero, mantenendo testo e suono.
+  private func moveRestNotification(to date: Date) async {
+    let center = UNUserNotificationCenter.current()
+    let pending = await center.pendingNotificationRequests()
+    guard let old = pending.first(where: { $0.identifier == notificationId }) else {
+      return
+    }
+    center.removePendingNotificationRequests(withIdentifiers: [notificationId])
+    try? await center.add(
+      UNNotificationRequest(
+        identifier: notificationId,
+        content: old.content,
+        trigger: UNTimeIntervalNotificationTrigger(
+          timeInterval: max(1, date.timeIntervalSinceNow),
+          repeats: false
+        )
+      )
+    )
+  }
+
+  // MARK: - Utilità
+
+  private func loadQueue() -> LiveQueue? {
+    guard let raw = UserDefaults.standard.string(forKey: queueKey),
+      let data = raw.data(using: .utf8)
+    else { return nil }
+    return try? JSONDecoder().decode(LiveQueue.self, from: data)
+  }
+
+  private func saveQueue(_ queue: LiveQueue) {
+    guard let data = try? JSONEncoder().encode(queue),
+      let text = String(data: data, encoding: .utf8)
+    else { return }
+    UserDefaults.standard.set(text, forKey: queueKey)
+  }
+
+  private func loadJSON(_ key: String) -> [String: Any]? {
+    guard let raw = UserDefaults.standard.string(forKey: key),
+      let data = raw.data(using: .utf8)
+    else { return nil }
+    return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+  }
+
+  private func saveJSON(_ json: [String: Any], _ key: String) {
+    guard let data = try? JSONSerialization.data(withJSONObject: json),
+      let text = String(data: data, encoding: .utf8)
+    else { return }
+    UserDefaults.standard.set(text, forKey: key)
+  }
+
+  private func notifyFlutter(_ method: String) {
+    DispatchQueue.main.async {
+      self.channel?.invokeMethod(method, arguments: nil)
+    }
+  }
+}
+
+/// Come stepWeight in Flutter (models.dart): incremento automatico (0,5 kg
+/// sotto i 10, 1 kg fino a 25, poi 2,5) oppure fisso.
+func stepWeight(_ kg: Double?, direction: Int, step: Double?) -> Double? {
+  func auto(_ value: Double) -> Double { value < 10 ? 0.5 : (value < 25 ? 1 : 2.5) }
+  func round2(_ value: Double) -> Double { (value * 100).rounded() / 100 }
+  if direction > 0 {
+    guard let kg else { return step ?? 1 }
+    let s = step ?? auto(kg)
+    return round2(min(1000, (kg / s + 1e-9).rounded(.down) * s + s))
+  }
+  guard let kg else { return nil }
+  let s = step ?? auto(kg - 0.001)
+  let next = (kg / s - 1e-9).rounded(.up) * s - s
+  return next < s / 2 ? nil : round2(next)
+}
+
+/// "62,5 kg", "60 kg", "Senza peso".
+func formatWeight(_ kg: Double?) -> String {
+  guard let kg else { return "Senza peso" }
+  let rounded = (kg * 100).rounded() / 100
+  if rounded == rounded.rounded() { return "\(Int(rounded)) kg" }
+  var text = String(format: "%.2f", rounded)
+  while text.hasSuffix("0") { text.removeLast() }
+  return text.replacingOccurrences(of: ".", with: ",") + " kg"
+}

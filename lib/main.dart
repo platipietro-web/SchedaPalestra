@@ -1,0 +1,51 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import 'app.dart';
+import 'app_scope.dart';
+import 'data/app_state.dart';
+import 'data/settings.dart';
+import 'data/storage.dart';
+import 'services/live_activity.dart';
+import 'services/notifications.dart';
+import 'services/pro.dart';
+import 'services/rest_timer.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final store = await SharedPrefsStore.open();
+  final notifications = RestNotifications();
+  await notifications.init();
+
+  final state = AppState(store);
+  await state.load();
+  final rest = RestTimer(store: store, alarm: notifications);
+  await rest.restore();
+  final settings = AppSettings(store);
+  await settings.load();
+  final pro = ProStore.create(store);
+  // Il negozio può essere lento o irraggiungibile: non blocca l'avvio.
+  unawaited(pro.init());
+
+  // Schermata di blocco e Dynamic Island (iOS).
+  final live = LiveActivityBridge(
+    state: state,
+    rest: rest,
+    accent: () => settings.effectiveAccent(isPro: pro.isPro).seed.toARGB32(),
+  )..start();
+  settings.addListener(live.push);
+  pro.addListener(live.push);
+
+  runApp(
+    AppScope(
+      state: state,
+      rest: rest,
+      notifications: notifications,
+      pro: pro,
+      settings: settings,
+      child: const SchedaPalestraApp(),
+    ),
+  );
+}

@@ -1,0 +1,7 @@
+# Server di sviluppo web di `flutter run -d chrome`.
+# Porta fissa: i dati dell'app web sono salvati nel browser (localStorage) e
+# legati all'indirizzo, quindi con una porta casuale a ogni avvio
+# sembrerebbero spariti.
+server:
+  host: localhost
+  port: 3100
