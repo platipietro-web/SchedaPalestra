@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../models/models.dart';
+import '../l10n/strings.dart';
 import 'backup_file.dart';
+import 'planner.dart';
 import 'sample_plan.dart';
 import 'storage.dart';
 
@@ -20,6 +22,7 @@ class AppState extends ChangeNotifier {
   static const _plansKey = 'schede_v1';
   static const _sessionKey = 'allenamento_v1';
   static const _historyKey = 'storico_v1';
+  static const _freePhotoKey = 'foto_gratis_usata_v1';
 
   final KeyValueStore _store;
   final DateTime Function() _clock;
@@ -30,6 +33,22 @@ class AppState extends ChangeNotifier {
 
   /// Allenamenti conclusi, dal più recente.
   List<WorkoutLog> _history = [];
+
+  bool _freePhotoUsed = false;
+
+  /// Chiamato ogni volta che un allenamento finisce nello storico (es. per
+  /// salvarlo in Apple Salute).
+  void Function(WorkoutLog log)? onWorkoutArchived;
+
+  /// La scheda gratuita da foto è già stata usata.
+  bool get freePhotoImportUsed => _freePhotoUsed;
+
+  void markFreePhotoImportUsed() {
+    if (_freePhotoUsed) return;
+    _freePhotoUsed = true;
+    _store.write(_freePhotoKey, '1');
+    notifyListeners();
+  }
 
   List<WorkoutPlan> get plans => List.unmodifiable(_plans);
 
@@ -74,14 +93,16 @@ class AppState extends ChangeNotifier {
     final rawHistory = await _store.read(_historyKey);
     if (rawHistory != null) {
       try {
-        _history = (jsonDecode(rawHistory) as List)
-            .map((w) => WorkoutLog.fromJson(w as Map<String, dynamic>))
-            .toList()
-          ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+        _history =
+            (jsonDecode(rawHistory) as List)
+                .map((w) => WorkoutLog.fromJson(w as Map<String, dynamic>))
+                .toList()
+              ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
       } catch (e) {
         debugPrint('Storico illeggibile, ignorato: $e');
       }
     }
+    _freePhotoUsed = await _store.read(_freePhotoKey) != null;
     final rawSession = await _store.read(_sessionKey);
     if (rawSession != null) {
       try {
@@ -152,11 +173,7 @@ class AppState extends ChangeNotifier {
   }
 
   WorkoutPlan createPlan(String name) {
-    final plan = WorkoutPlan(
-      id: newId(),
-      name: name,
-      updatedAt: _clock(),
-    );
+    final plan = WorkoutPlan(id: newId(), name: name, updatedAt: _clock());
     addPlan(plan);
     return plan;
   }
@@ -193,7 +210,7 @@ class AppState extends ChangeNotifier {
     final source = planById(id)!;
     final copy = source.copyWith(
       id: newId(),
-      name: name ?? '${source.name} (copia)',
+      name: name ?? S.current.copyName(source.name),
       updatedAt: _clock(),
     );
     addPlan(copy);
@@ -211,7 +228,7 @@ class AppState extends ChangeNotifier {
     }
     final toAdd = planById(plan.id) == null
         ? plan
-        : plan.copyWith(id: newId(), name: '${plan.name} (importata)');
+        : plan.copyWith(id: newId(), name: S.current.importedName(plan.name));
     addPlan(toAdd);
     return toAdd;
   }
@@ -227,7 +244,11 @@ class AppState extends ChangeNotifier {
   void startSession(String planId, String dayId) {
     final previous = _session;
     if (previous != null) _archive(previous);
-    _session = WorkoutSession(planId: planId, dayId: dayId, startedAt: _clock());
+    _session = WorkoutSession(
+      planId: planId,
+      dayId: dayId,
+      startedAt: _clock(),
+    );
     _changedSession();
   }
 
@@ -258,36 +279,18 @@ class AppState extends ChangeNotifier {
     return s == null ? null : planById(s.planId)?.dayById(s.dayId);
   }
 
-  /// L'esercizio da fare adesso: quello aperto dall'utente, altrimenti
-  /// quello già iniziato, altrimenti il primo ancora da fare (null se il
-  /// giorno è finito).
-  Exercise? nextExercise(WorkoutDay day) {
+  /// Passi che mancano nel giorno dell'allenamento, nell'ordine in cui
+  /// farli (vedi [planSteps]).
+  List<PlannedStep> plannedSteps([WorkoutDay? day]) {
     final s = session;
-    if (s == null) return null;
-    for (final e in day.exercises) {
-      if (e.id == s.focusId && !s.isExerciseDone(e)) return e;
-    }
-    for (final e in day.exercises) {
-      final d = s.doneFor(e);
-      if (d > 0 && d < e.sets) return e;
-    }
-    for (final e in day.exercises) {
-      if (!s.isExerciseDone(e)) return e;
-    }
-    return null;
+    final d = day ?? sessionDay;
+    if (s == null || d == null) return const [];
+    return planSteps(d, s, suggestionForStep);
   }
 
-  /// "Panca piana · serie 3 di 4".
-  String nextSetLabel(Exercise e) =>
-      '${e.name} · serie ${(session?.doneFor(e) ?? 0) + 1} di ${e.sets}';
-
-  /// Cosa fare dopo il recupero che segue una serie di [current].
-  String afterRestLabel(WorkoutDay day, Exercise current) {
-    final s = session;
-    if (s != null && !s.isExerciseDone(current)) return nextSetLabel(current);
-    final next = nextExercise(day);
-    return next == null ? '' : nextSetLabel(next);
-  }
+  /// L'esercizio da fare adesso (null se il giorno è finito).
+  Exercise? nextExercise(WorkoutDay day) =>
+      plannedSteps(day).firstOrNull?.exercise;
 
   /// L'utente apre un esercizio (anche la schermata di blocco lo segue).
   void setFocus(Exercise e) {
@@ -305,7 +308,9 @@ class AppState extends ChangeNotifier {
     WorkoutSession? fresh;
     if (raw != null) {
       try {
-        fresh = WorkoutSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+        fresh = WorkoutSession.fromJson(
+          jsonDecode(raw) as Map<String, dynamic>,
+        );
       } catch (_) {
         fresh = null;
       }
@@ -315,19 +320,14 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Coda delle serie che mancano, nell'ordine in cui farle, con peso e
-  /// ripetizioni proposti: serve alla schermata di blocco per segnare le
+  /// Coda dei passi che mancano, con peso e ripetizioni proposti e il
+  /// recupero dopo ciascuno: serve alla schermata di blocco per segnare le
   /// serie anche con l'app chiusa.
   Map<String, Object?>? liveQueue() {
     final s = session;
     final day = sessionDay;
     if (s == null || day == null) return null;
-    final first = nextExercise(day);
-    final order = [
-      ?first,
-      for (final e in day.exercises)
-        if (e.id != first?.id && !s.isExerciseDone(e)) e,
-    ];
+    final t = S.current;
     return {
       'planId': s.planId,
       'dayId': s.dayId,
@@ -335,76 +335,186 @@ class AppState extends ChangeNotifier {
       'total': day.totalSets,
       'done': s.doneInDay(day),
       'steps': [
-        for (final e in order)
-          for (var i = s.doneFor(e); i < e.sets; i++)
-            () {
-              final v = suggestionForSet(e, i);
-              return <String, Object?>{
-                'exerciseId': e.id,
-                'name': e.name,
-                'set': i + 1,
-                'sets': e.sets,
-                'kg': v.weightKg,
-                'reps': v.reps,
-                'repsLabel': e.isTimed
-                    ? e.reps
-                    : (v.reps == null ? '' : '${v.reps} rip.'),
-                'rest': e.restSeconds,
-                'step': e.weightStep,
-              };
-            }(),
+        for (final step in plannedSteps(day))
+          <String, Object?>{
+            'exerciseId': step.exercise.id,
+            'name': step.exercise.name,
+            'kind': step.kind.name,
+            'title': step.title,
+            'label': step.label,
+            'set': step.number,
+            'sets': step.count,
+            'kg': step.values.weightKg,
+            'reps': step.values.reps,
+            'repsLabel': step.exercise.isTimedFor(step.index)
+                ? step.exercise.repsFor(step.index)
+                : '',
+            'rest': step.rest,
+            'step': step.exercise.weightStep,
+            'nextKey': step.nextKey,
+          },
       ],
+      // Testi e formati per la parte nativa, nella lingua scelta.
+      'strings': {
+        'decimalComma': t.decimalComma,
+        'reps': t.repsUnit,
+        'noWeight': t.noWeightTitle,
+        'progress': t.progress(0, 0).replaceAll('0/0', '%d/%d'),
+        'done': t.liveDone,
+        'restOver': t.liveRestOver,
+        'finished': t.liveFinished,
+        'greatJob': t.liveGreatJob,
+        'skipRest': t.skipRestLabel,
+        'less': t.less(t.weightWord),
+        'more': t.more2(t.weightWord),
+        'notificationTitle': t.restNotificationTitle,
+        'notificationBody': t.restNotificationBody('%@'),
+        'notificationGeneric': t.restNotificationGeneric,
+      },
     };
   }
 
-  /// Valori proposti per la prossima serie di un esercizio:
+  /// Valori proposti per un passo:
   /// 1. quelli scelti dall'utente durante questo allenamento;
   /// 2. altrimenti quelli della stessa serie dell'ultimo allenamento con
   ///    questo esercizio;
-  /// 3. altrimenti peso e ripetizioni della scheda.
-  SetValues suggestionFor(Exercise e) =>
-      suggestionForSet(e, session?.setsFor(e).length ?? 0);
-
-  /// Come [suggestionFor], per la serie numero [index] (da 0).
-  SetValues suggestionForSet(Exercise e, int index) {
-    final s = session;
-    final override = s?.next[e.id];
+  /// 3. altrimenti quelli della scheda (riscaldamento ≈ metà peso, drop ≈
+  ///    tre quarti del peso precedente).
+  SetValues suggestionForStep(
+    Exercise e,
+    SetKind kind,
+    int index, [
+    SetValues? previous,
+  ]) {
+    final override = session?.next[nextValuesKey(e, kind)];
     if (override != null) return override;
-    final done = index;
-    final last = lastLogFor(e.name);
-    if (last != null && last.sets.isNotEmpty) {
-      final v = last.sets[done.clamp(0, last.sets.length - 1)];
+    final setIndex = switch (kind) {
+      SetKind.work => index,
+      SetKind.warmup => 0,
+      SetKind.drop => e.sets - 1,
+    };
+    final timed = e.isTimedFor(setIndex);
+    final planned = e.plannedRepsFor(setIndex);
+    final last = lastLogFor(e.name)?.sets.where((x) => x.kind == kind).toList();
+    if (last != null && last.isNotEmpty) {
+      final v = last[index.clamp(0, last.length - 1)];
       return SetValues(
         weightKg: v.weightKg,
-        reps: e.isTimed ? null : (v.reps ?? e.plannedReps),
+        reps: timed ? null : (v.reps ?? planned),
       );
     }
-    return SetValues(weightKg: e.weightKg, reps: e.plannedReps);
+    return switch (kind) {
+      SetKind.work => SetValues(weightKg: e.weightKg, reps: planned),
+      SetKind.warmup => SetValues(
+        weightKg: scaledWeight(
+          suggestionForStep(e, SetKind.work, 0).weightKg,
+          0.5,
+          step: e.weightStep,
+        ),
+        reps: planned,
+      ),
+      SetKind.drop => SetValues(
+        weightKg: scaledWeight(
+          previous?.weightKg ??
+              suggestionForStep(e, SetKind.work, e.sets - 1).weightKg,
+          0.75,
+          step: e.weightStep,
+        ),
+        reps: planned,
+      ),
+    };
   }
 
-  /// L'utente cambia peso o ripetizioni per le prossime serie.
-  void setNextValues(Exercise e, SetValues values) {
+  /// Valori proposti per la prossima serie di lavoro (compatibilità).
+  SetValues suggestionFor(Exercise e) =>
+      suggestionForStep(e, SetKind.work, session?.doneFor(e) ?? 0);
+
+  /// Come [suggestionFor], per la serie di lavoro numero [index] (da 0).
+  SetValues suggestionForSet(Exercise e, int index) =>
+      suggestionForStep(e, SetKind.work, index);
+
+  /// L'utente cambia peso o ripetizioni per i prossimi passi di quel tipo.
+  void setStepValues(Exercise e, SetKind kind, SetValues values) {
     final s = session;
     if (s == null) return;
     _session = s.copyWith(
       updatedAt: _clock(),
-      next: {...s.next, e.id: values},
+      next: {...s.next, nextValuesKey(e, kind): values},
     );
     _changedSession();
   }
 
-  /// Segna una serie come fatta con i valori proposti.
-  /// Ritorna false se l'esercizio era già finito.
-  bool completeSet(Exercise e) {
+  /// Come [setStepValues] per le serie di lavoro.
+  void setNextValues(Exercise e, SetValues values) =>
+      setStepValues(e, SetKind.work, values);
+
+  /// Registra un passo fatto e apre il successivo. Ritorna il recupero da
+  /// fare e il passo che segue (null se il giorno è finito).
+  ({int rest, PlannedStep? next}) logStep(PlannedStep step, SetValues values) {
     final s = session;
-    if (s == null || s.isExerciseDone(e)) return false;
-    final v = suggestionFor(e);
-    _session = s.withSets(e.id, [
+    if (s == null) return (rest: 0, next: null);
+    final e = step.exercise;
+    final now = _clock();
+    var updated = s.withSets(e.id, [
       ...s.setsFor(e),
-      SetLog(weightKg: v.weightKg, reps: v.reps, at: _clock()),
-    ], _clock());
+      SetLog(
+        weightKg: values.weightKg,
+        reps: values.reps,
+        at: now,
+        kind: step.kind,
+      ),
+    ], now);
+    // Il drop successivo si calcola da questo, non dal valore scelto.
+    if (step.kind == SetKind.drop) {
+      updated = updated.copyWith(
+        next: {...updated.next}..remove(nextValuesKey(e, SetKind.drop)),
+      );
+    }
+    // Prossimo passo secondo la sequenza (superserie comprese), senza
+    // forzare l'esercizio appena fatto.
+    final day = planById(s.planId)?.dayById(s.dayId);
+    final next = day == null
+        ? null
+        : planSteps(
+            day,
+            updated.copyWith(focusId: () => null),
+            suggestionForStep,
+          ).firstOrNull;
+    _session = updated.copyWith(focusId: () => next?.exercise.id ?? e.id);
     _changedSession();
+    return (rest: restBetween(step, next), next: next);
+  }
+
+  /// Primo passo da fare per un esercizio (aprendolo).
+  PlannedStep? nextStepFor(Exercise e) {
+    final s = session;
+    final day = sessionDay;
+    if (s == null || day == null) return null;
+    return planSteps(
+      day,
+      s.copyWith(focusId: () => e.id),
+      suggestionForStep,
+    ).where((p) => p.exercise.id == e.id).firstOrNull;
+  }
+
+  /// Segna come fatto il prossimo passo dell'esercizio con i valori
+  /// proposti. Ritorna false se l'esercizio era già finito.
+  bool completeSet(Exercise e) {
+    final step = nextStepFor(e);
+    if (step == null) return false;
+    logStep(step, step.values);
     return true;
+  }
+
+  /// Salta i riscaldamenti o i drop rimasti di un esercizio.
+  void skipKind(Exercise e, SetKind kind) {
+    final s = session;
+    if (s == null || kind == SetKind.work) return;
+    _session = s.copyWith(
+      updatedAt: _clock(),
+      skipped: {...s.skipped, nextValuesKey(e, kind)},
+    );
+    _changedSession();
   }
 
   void undoSet(Exercise e) {
@@ -415,7 +525,7 @@ class AppState extends ChangeNotifier {
     _changedSession();
   }
 
-  /// Corregge una serie già fatta.
+  /// Corregge una serie già fatta (indice tra tutte le serie dell'esercizio).
   void editSet(Exercise e, int index, SetValues values) {
     final s = session;
     if (s == null || index < 0 || index >= s.setsFor(e).length) return;
@@ -425,8 +535,10 @@ class AppState extends ChangeNotifier {
     _changedSession();
   }
 
-  /// Segna come fatte tutte le serie mancanti, con i valori proposti.
+  /// Segna come fatte le serie mancanti (e i drop) con i valori proposti;
+  /// i riscaldamenti non fatti vengono saltati.
   void completeAll(Exercise e) {
+    if ((session?.warmupsLeft(e) ?? 0) > 0) skipKind(e, SetKind.warmup);
     while (session != null && !session!.isExerciseDone(e)) {
       if (!completeSet(e)) break;
     }
@@ -435,7 +547,14 @@ class AppState extends ChangeNotifier {
   void resetExercise(Exercise e) {
     final s = session;
     if (s == null) return;
-    _session = s.withSets(e.id, const [], _clock());
+    _session = s
+        .withSets(e.id, const [], _clock())
+        .copyWith(
+          skipped: {
+            for (final k in s.skipped)
+              if (!k.startsWith('${e.id}#')) k,
+          },
+        );
     _changedSession();
   }
 
@@ -471,6 +590,7 @@ class AppState extends ChangeNotifier {
     _history = [log, ..._history]
       ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
     _saveHistory();
+    onWorkoutArchived?.call(log);
     return log;
   }
 
@@ -488,7 +608,10 @@ class AppState extends ChangeNotifier {
   /// Quelli più vecchi restano salvati: sono solo nascosti.
   List<WorkoutLog> historySince(DateTime? since) => since == null
       ? history
-      : [for (final w in _history) if (!w.startedAt.isBefore(since)) w];
+      : [
+          for (final w in _history)
+            if (!w.startedAt.isBefore(since)) w,
+        ];
 
   /// Quanti allenamenti sono più vecchi di [since].
   int hiddenBefore(DateTime? since) =>
@@ -535,7 +658,9 @@ class AppState extends ChangeNotifier {
   /// Unisce un backup ai dati presenti, senza cancellare nulla: aggiunge le
   /// schede e gli allenamenti che mancano; se una scheda c'è già tiene la
   /// versione modificata più di recente.
-  ({int newPlans, int updatedPlans, int newWorkouts}) mergeBackup(BackupData data) {
+  ({int newPlans, int updatedPlans, int newWorkouts}) mergeBackup(
+    BackupData data,
+  ) {
     var newPlans = 0, updatedPlans = 0, newWorkouts = 0;
     final plans = [..._plans];
     for (final incoming in data.plans) {
@@ -549,7 +674,10 @@ class AppState extends ChangeNotifier {
       }
     }
     final known = {for (final w in _history) w.id};
-    final added = [for (final w in data.history) if (!known.contains(w.id)) w];
+    final added = [
+      for (final w in data.history)
+        if (!known.contains(w.id)) w,
+    ];
     newWorkouts = added.length;
     _plans = plans;
     if (_activePlanId == null || planById(_activePlanId) == null) {
@@ -559,7 +687,11 @@ class AppState extends ChangeNotifier {
       ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
     _changedPlans();
     _saveHistory();
-    return (newPlans: newPlans, updatedPlans: updatedPlans, newWorkouts: newWorkouts);
+    return (
+      newPlans: newPlans,
+      updatedPlans: updatedPlans,
+      newWorkouts: newWorkouts,
+    );
   }
 
   void deleteWorkoutLog(String id) {

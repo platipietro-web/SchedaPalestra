@@ -4,24 +4,36 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
-	<key>ITSAppUsesNonExemptEncryption</key>
-	<false/>
-	<key>NSSupportsLiveActivities</key>
-	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>it</string>
-	<key>CFBundleLocalizations</key>
-	<array>
-		<string>it</string>
-	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Scheda Palestra</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Scheda Palestra JSON</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.json</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>it</string>
+		<string>en</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>Scheda Palestra</string>
 	<key>CFBundlePackageType</key>
@@ -30,9 +42,38 @@
 	<string>$(FLUTTER_BUILD_NAME)</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>com.pietroplati.schedaPalestra.scheda</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>schedapalestra</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Serve per fotografare la scheda di carta e trasformarla in una scheda nell'app. La foto viene letta sul telefono e non viene salvata né inviata.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>L'app non legge dati da Salute: salva soltanto gli allenamenti che concludi.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Serve per salvare in Salute gli allenamenti che concludi, con orario e durata.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Serve per scegliere le foto della scheda di carta da importare. Le foto vengono lette sul telefono e non vengono salvate né inviate.</string>
+	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

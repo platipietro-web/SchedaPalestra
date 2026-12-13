@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../l10n/strings.dart';
 import '../models/models.dart';
 import 'plan_file.dart';
 
@@ -7,7 +8,11 @@ import 'plan_file.dart';
 /// Serve per passare tutto a un nuovo telefono o al PC, e come copia di
 /// sicurezza (i dati dell'app restano solo sul dispositivo).
 class BackupData {
-  const BackupData({required this.plans, required this.history, this.activePlanId});
+  const BackupData({
+    required this.plans,
+    required this.history,
+    this.activePlanId,
+  });
 
   final List<WorkoutPlan> plans;
   final List<WorkoutLog> history;
@@ -55,34 +60,37 @@ class BackupFile {
     try {
       root = jsonDecode(content);
     } on FormatException {
-      throw const FormatException('Il file non è una scheda né un backup valido.');
+      throw FormatException(S.current.notPlanOrBackup);
     }
-    if (root is Map && root['formato'] == format) return ImportedBackup(_decode(root));
+    if (root is Map && root['formato'] == format) {
+      return ImportedBackup(_decode(root));
+    }
     return ImportedPlan(PlanFile.decode(content));
   }
 
   static BackupData _decode(Map root) {
     final v = root['versione'];
     if (v is! int || v > version) {
-      throw const FormatException(
-        "Questo backup è stato creato con una versione più recente dell'app. "
-        "Aggiorna l'app e riprova.",
-      );
+      throw FormatException(S.current.backupFromNewerApp);
     }
     try {
       Map<String, dynamic> m(Object? o) =>
           (o as Map).map((k, v) => MapEntry(k.toString(), v));
       return BackupData(
-        plans: [for (final p in (root['schede'] as List? ?? const [])) WorkoutPlan.fromJson(m(p))],
+        plans: [
+          for (final p in (root['schede'] as List? ?? const []))
+            WorkoutPlan.fromJson(m(p)),
+        ],
         history: [
-          for (final w in (root['storico'] as List? ?? const [])) WorkoutLog.fromJson(m(w)),
+          for (final w in (root['storico'] as List? ?? const []))
+            WorkoutLog.fromJson(m(w)),
         ],
         activePlanId: root['schedaAttiva']?.toString(),
       );
     } on FormatException catch (e) {
-      throw FormatException('Backup non valido: ${e.message}.');
+      throw FormatException(S.current.invalidBackupReason(e.message));
     } on TypeError {
-      throw const FormatException('Backup non valido o danneggiato.');
+      throw FormatException(S.current.damagedBackup);
     }
   }
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
+import '../data/exercise_library.dart';
+import '../l10n/strings.dart';
 import '../models/models.dart';
 import 'common.dart';
 import 'exercise_editor.dart';
@@ -14,6 +16,7 @@ class EditDayScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = S.of(context);
     final state = AppScope.of(context).state;
     return ListenableBuilder(
       listenable: state,
@@ -23,7 +26,7 @@ class EditDayScreen extends StatelessWidget {
         if (plan == null || day == null) {
           return Scaffold(
             appBar: AppBar(),
-            body: const Center(child: Text('Giorno non trovato.')),
+            body: Center(child: Text(t.dayNotFound)),
           );
         }
         final theme = Theme.of(context);
@@ -32,12 +35,12 @@ class EditDayScreen extends StatelessWidget {
             title: Text(day.name),
             actions: [
               IconButton(
-                tooltip: 'Rinomina giorno',
+                tooltip: t.renameDay,
                 icon: const Icon(Icons.edit_outlined),
                 onPressed: () async {
                   final name = await showTextDialog(
                     context,
-                    title: 'Rinomina giorno',
+                    title: t.renameDay,
                     initial: day.name,
                   );
                   if (name != null && context.mounted) {
@@ -50,7 +53,7 @@ class EditDayScreen extends StatelessWidget {
           floatingActionButton: FloatingActionButton.extended(
             onPressed: () => _addExercise(context),
             icon: const Icon(Icons.add),
-            label: const Text('Aggiungi esercizio'),
+            label: Text(t.addExercise),
           ),
           body: ResponsiveBody(
             child: day.exercises.isEmpty
@@ -61,8 +64,7 @@ class EditDayScreen extends StatelessWidget {
                     header: Padding(
                       padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
                       child: IconText(
-                        "Tocca un esercizio per modificarlo. Trascina {drag} "
-                        "per cambiare l'ordine.",
+                        t.editDayHint,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -78,20 +80,44 @@ class EditDayScreen extends StatelessWidget {
                     },
                     itemBuilder: (context, i) {
                       final e = day.exercises[i];
-                      return Padding(
+                      final isLast = i == day.exercises.length - 1;
+                      final linkedAbove =
+                          i > 0 && day.exercises[i - 1].supersetNext;
+                      final linkedBelow = e.supersetNext && !isLast;
+                      return Column(
                         key: ValueKey(e.id),
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: _ExerciseTile(
-                          exercise: e,
-                          index: i,
-                          onTap: () => _editExercise(context, e),
-                          onDuplicate: () => _updateDay(context, (d) {
-                            final list = [...d.exercises]
-                              ..insert(i + 1, e.copyWith(id: newId()));
-                            return d.copyWith(exercises: list);
-                          }),
-                          onDelete: () => _deleteExercise(context, e, i),
-                        ),
+                        children: [
+                          _ExerciseTile(
+                            exercise: e,
+                            index: i,
+                            linked: linkedAbove || linkedBelow,
+                            onTap: () => _editExercise(context, e),
+                            onDuplicate: () => _updateDay(context, (d) {
+                              final list = [...d.exercises]
+                                ..insert(i + 1, e.copyWith(id: newId()));
+                              return d.copyWith(exercises: list);
+                            }),
+                            onDelete: () => _deleteExercise(context, e, i),
+                          ),
+                          if (!isLast)
+                            _LinkButton(
+                              linked: linkedBelow,
+                              onPressed: () => _updateDay(context, (d) {
+                                return d.copyWith(
+                                  exercises: [
+                                    for (final x in d.exercises)
+                                      x.id == e.id
+                                          ? x.copyWith(
+                                              supersetNext: !x.supersetNext,
+                                            )
+                                          : x,
+                                  ],
+                                );
+                              }),
+                            )
+                          else
+                            const SizedBox(height: 10),
+                        ],
                       );
                     },
                   ),
@@ -101,13 +127,18 @@ class EditDayScreen extends StatelessWidget {
     );
   }
 
-  void _updateDay(BuildContext context, WorkoutDay Function(WorkoutDay) change) {
+  void _updateDay(
+    BuildContext context,
+    WorkoutDay Function(WorkoutDay) change,
+  ) {
     final state = AppScope.of(context).state;
     final plan = state.planById(planId);
     if (plan == null) return;
-    state.savePlan(plan.copyWith(days: [
-      for (final d in plan.days) d.id == dayId ? change(d) : d,
-    ]));
+    state.savePlan(
+      plan.copyWith(
+        days: [for (final d in plan.days) d.id == dayId ? change(d) : d],
+      ),
+    );
   }
 
   Iterable<String> _knownNames(BuildContext context) => [
@@ -141,28 +172,32 @@ class EditDayScreen extends StatelessWidget {
     if (result == null || !context.mounted) return;
     _updateDay(
       context,
-      (d) => d.copyWith(exercises: [
-        for (final x in d.exercises) x.id == e.id ? result.exercise : x,
-      ]),
+      (d) => d.copyWith(
+        exercises: [
+          for (final x in d.exercises) x.id == e.id ? result.exercise : x,
+        ],
+      ),
     );
   }
 
   void _deleteExercise(BuildContext context, Exercise e, int index) {
     _updateDay(
       context,
-      (d) => d.copyWith(exercises: [
-        for (final x in d.exercises)
-          if (x.id != e.id) x,
-      ]),
+      (d) => d.copyWith(
+        exercises: [
+          for (final x in d.exercises)
+            if (x.id != e.id) x,
+        ],
+      ),
     );
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('"${e.name}" eliminato'),
+          content: Text(S.of(context).exerciseDeleted(e.name)),
           persist: false,
           action: SnackBarAction(
-            label: 'Annulla',
+            label: S.of(context).undo,
             onPressed: () => _updateDay(context, (d) {
               final list = [...d.exercises]
                 ..insert(index.clamp(0, d.exercises.length), e);
@@ -178,6 +213,7 @@ class _ExerciseTile extends StatelessWidget {
   const _ExerciseTile({
     required this.exercise,
     required this.index,
+    required this.linked,
     required this.onTap,
     required this.onDuplicate,
     required this.onDelete,
@@ -185,60 +221,110 @@ class _ExerciseTile extends StatelessWidget {
 
   final Exercise exercise;
   final int index;
+
+  /// Fa parte di una superserie: bordo colorato a sinistra.
+  final bool linked;
   final VoidCallback onTap;
   final VoidCallback onDuplicate;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
+    final t = S.of(context);
     final theme = Theme.of(context);
     final e = exercise;
+    final muscle = MuscleGroup.fromKey(e.muscle);
+    final info = [
+      formatScheme(e),
+      if (e.weightKg != null) formatWeight(e.weightKg),
+      if (e.restSeconds > 0) '${t.restShort} ${formatRest(e.restSeconds)}',
+      if (e.warmupSets > 0) t.warmupsBadge(e.warmupSets),
+      if (e.dropSets > 0) t.dropsBadge(e.dropSets),
+      if (e.tempo.isNotEmpty) t.tempo(e.tempo),
+      if (muscle != null) t.muscleName(muscle),
+    ].join(' · ');
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        contentPadding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
-        title: Text(e.name, style: theme.textTheme.titleMedium),
-        subtitle: Text(
-          [
-            formatSetsReps(e.sets, e.reps),
-            if (e.weightKg != null) formatWeight(e.weightKg),
-            if (e.restSeconds > 0) 'rec. ${formatRest(e.restSeconds)}',
-          ].join(' · ') + (e.notes.isEmpty ? '' : '\n${e.notes}'),
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-        ),
-        onTap: onTap,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PopupMenuButton<String>(
-              tooltip: 'Opzioni esercizio',
-              onSelected: (v) => v == 'dup' ? onDuplicate() : onDelete(),
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'dup',
-                  child: ListTile(
-                    leading: Icon(Icons.copy_outlined),
-                    title: Text('Duplica'),
-                  ),
+      child: Container(
+        decoration: linked
+            ? BoxDecoration(
+                border: Border(
+                  left: BorderSide(color: theme.colorScheme.tertiary, width: 4),
                 ),
-                PopupMenuItem(
-                  value: 'del',
-                  child: ListTile(
-                    leading: Icon(Icons.delete_outline),
-                    title: Text('Elimina'),
+              )
+            : null,
+        child: ListTile(
+          contentPadding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+          title: Text(e.name, style: theme.textTheme.titleMedium),
+          subtitle: Text(
+            info + (e.notes.isEmpty ? '' : '\n${e.notes}'),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+          onTap: onTap,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PopupMenuButton<String>(
+                tooltip: t.exerciseOptions,
+                onSelected: (v) => v == 'dup' ? onDuplicate() : onDelete(),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'dup',
+                    child: ListTile(
+                      leading: const Icon(Icons.copy_outlined),
+                      title: Text(t.duplicate),
+                    ),
                   ),
-                ),
-              ],
-            ),
-            ReorderableDragStartListener(
-              index: index,
-              child: const Padding(
-                padding: EdgeInsets.all(12),
-                child: Icon(Icons.drag_handle),
+                  PopupMenuItem(
+                    value: 'del',
+                    child: ListTile(
+                      leading: const Icon(Icons.delete_outline),
+                      title: Text(t.delete),
+                    ),
+                  ),
+                ],
               ),
+              ReorderableDragStartListener(
+                index: index,
+                child: const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Icon(Icons.drag_handle),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tra due esercizi: collega o scollega in superserie.
+class _LinkButton extends StatelessWidget {
+  const _LinkButton({required this.linked, required this.onPressed});
+
+  final bool linked;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = S.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Center(
+        child: TextButton.icon(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 36),
+            foregroundColor: linked ? scheme.tertiary : scheme.onSurfaceVariant,
+            textStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
+              fontWeight: linked ? FontWeight.w800 : FontWeight.w500,
             ),
-          ],
+          ),
+          onPressed: onPressed,
+          icon: Icon(linked ? Icons.link : Icons.add_link, size: 18),
+          label: Text(linked ? t.linkedSuperset : t.linkSuperset),
         ),
       ),
     );
@@ -252,6 +338,7 @@ class _EmptyDay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = S.of(context);
     final theme = Theme.of(context);
     return Center(
       child: Padding(
@@ -259,18 +346,19 @@ class _EmptyDay extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.fitness_center, size: 64, color: theme.colorScheme.outline),
-            const SizedBox(height: 16),
-            Text('Nessun esercizio', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 8),
-            const Text(
-              'Aggiungi gli esercizi di questo giorno nell\'ordine in cui li fai.',
-              textAlign: TextAlign.center,
+            Icon(
+              Icons.fitness_center,
+              size: 64,
+              color: theme.colorScheme.outline,
             ),
+            const SizedBox(height: 16),
+            Text(t.noExercises, style: theme.textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Text(t.noExercisesHint, textAlign: TextAlign.center),
             const SizedBox(height: 24),
             FilledButton.icon(
               icon: const Icon(Icons.add),
-              label: const Text('Aggiungi il primo esercizio'),
+              label: Text(t.addFirstExercise),
               onPressed: onAdd,
             ),
           ],

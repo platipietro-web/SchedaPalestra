@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/strings.dart';
 import '../legal/privacy_policy.dart';
 import 'common.dart';
 
@@ -11,6 +12,7 @@ class PrivacyScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final policy = privacyPolicyFor(S.of(context).lang.code);
     return Scaffold(
       appBar: AppBar(title: const Text('Privacy')),
       body: ResponsiveBody(
@@ -18,10 +20,10 @@ class PrivacyScreen extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
             children: [
-              Text(kPrivacyTitle, style: theme.textTheme.headlineSmall),
+              Text(policy.title, style: theme.textTheme.headlineSmall),
               const SizedBox(height: 4),
               Text(
-                'Ultimo aggiornamento: $kPrivacyLastUpdate',
+                '${policy.lastUpdateLabel}: ${policy.lastUpdate}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -34,11 +36,11 @@ class PrivacyScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: _RichParagraph(
-                  kPrivacySummary,
+                  policy.summary,
                   color: scheme.onSecondaryContainer,
                 ),
               ),
-              for (final section in kPrivacyPolicy) ...[
+              for (final section in policy.sections) ...[
                 const SizedBox(height: 24),
                 Text(section.title, style: theme.textTheme.titleMedium),
                 const SizedBox(height: 8),
@@ -75,10 +77,8 @@ class _RichParagraph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodyMedium?.copyWith(
-      color: color,
-      height: 1.45,
-    );
+    final style = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: color, height: 1.45);
     return Text.rich(
       TextSpan(
         style: style,

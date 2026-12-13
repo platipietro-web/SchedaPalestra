@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
+import '../l10n/strings.dart';
 import '../models/models.dart';
 import 'common.dart';
 import 'edit_day_screen.dart';
 import 'edit_plan_screen.dart';
+import 'photo_import_screen.dart';
 import 'plans_screen.dart';
 import 'pro_screen.dart';
 import 'progress_screens.dart';
+import 'qr_screen.dart';
 import 'settings_screen.dart';
 import 'widgets/app_logo.dart';
 import 'workout_screen.dart';
@@ -36,6 +39,7 @@ class _PlanHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = S.of(context);
     final state = AppScope.of(context).state;
     final session = state.session;
     final sessionPlan = state.planById(session?.planId);
@@ -46,7 +50,7 @@ class _PlanHome extends StatelessWidget {
         title: _PlanSwitcher(plan: plan),
         actions: [
           IconButton(
-            tooltip: 'Progressi',
+            tooltip: t.progressTitle,
             icon: const Icon(Icons.insights),
             onPressed: () => Navigator.push(
               context,
@@ -54,18 +58,20 @@ class _PlanHome extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: 'Modifica scheda',
+            tooltip: t.editPlan,
             icon: const Icon(Icons.edit_outlined),
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => EditPlanScreen(planId: plan.id)),
+              MaterialPageRoute(
+                builder: (_) => EditPlanScreen(planId: plan.id),
+              ),
             ),
           ),
           Builder(
             builder: (context) {
               final isPro = AppScope.of(context).pro.isPro;
               return PopupMenuButton<String>(
-                tooltip: 'Altro',
+                tooltip: t.more,
                 onSelected: (v) async {
                   switch (v) {
                     case 'schede':
@@ -75,8 +81,12 @@ class _PlanHome extends StatelessWidget {
                       );
                     case 'esporta':
                       exportPlanFlow(context, plan);
+                    case 'qr':
+                      showPlanQr(context, plan);
                     case 'importa':
                       importFromFileFlow(context);
+                    case 'foto':
+                      startPhotoImport(context);
                     case 'backup':
                       if (await requirePro(context, ProReason.backup) &&
                           context.mounted) {
@@ -87,39 +97,59 @@ class _PlanHome extends StatelessWidget {
                     case 'impostazioni':
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                        MaterialPageRoute(
+                          builder: (_) => const SettingsScreen(),
+                        ),
                       );
                   }
                 },
                 itemBuilder: (_) => [
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'schede',
                     child: ListTile(
-                      leading: Icon(Icons.list_alt),
-                      title: Text('Le mie schede'),
+                      leading: const Icon(Icons.list_alt),
+                      title: Text(t.myPlans),
                     ),
                   ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
+                    value: 'qr',
+                    child: ListTile(
+                      leading: const Icon(Icons.qr_code_2),
+                      title: Text(t.sharePlanQr),
+                      subtitle: Text(t.sharePlanQrSubtitle),
+                    ),
+                  ),
+                  PopupMenuItem(
                     value: 'esporta',
                     child: ListTile(
-                      leading: Icon(Icons.ios_share),
-                      title: Text('Esporta scheda (file)'),
+                      leading: const Icon(Icons.ios_share),
+                      title: Text(t.exportPlanFile),
                     ),
                   ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'importa',
                     child: ListTile(
-                      leading: Icon(Icons.file_open_outlined),
-                      title: Text('Importa da file'),
-                      subtitle: Text('Scheda o backup'),
+                      leading: const Icon(Icons.file_open_outlined),
+                      title: Text(t.importFromFile),
+                      subtitle: Text(t.planOrBackup),
                     ),
                   ),
+                  if (photoImportAvailable)
+                    PopupMenuItem(
+                      value: 'foto',
+                      child: ListTile(
+                        leading: const Icon(Icons.document_scanner_outlined),
+                        title: Text(t.importFromPhoto),
+                        subtitle: Text(t.importFromPhotoSubtitle),
+                        trailing: isPro ? null : const ProBadge(),
+                      ),
+                    ),
                   PopupMenuItem(
                     value: 'backup',
                     child: ListTile(
                       leading: const Icon(Icons.backup_outlined),
-                      title: const Text('Backup completo'),
-                      subtitle: const Text('Schede e storico in un file'),
+                      title: Text(t.fullBackup),
+                      subtitle: Text(t.fullBackupSubtitle),
                       trailing: isPro ? null : const ProBadge(),
                     ),
                   ),
@@ -132,11 +162,11 @@ class _PlanHome extends StatelessWidget {
                         title: Text('Scheda Palestra Pro'),
                       ),
                     ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'impostazioni',
                     child: ListTile(
-                      leading: Icon(Icons.settings_outlined),
-                      title: Text('Impostazioni'),
+                      leading: const Icon(Icons.settings_outlined),
+                      title: Text(t.settings),
                     ),
                   ),
                 ],
@@ -164,7 +194,7 @@ class _PlanHome extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
                 child: Text(
-                  'Scegli il giorno di oggi',
+                  t.chooseToday,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -184,7 +214,10 @@ class _PlanHome extends StatelessWidget {
             ],
             if (state.history.isNotEmpty) ...[
               const SizedBox(height: 12),
-              _ProgressCard(count: state.history.length, last: state.history.first),
+              _ProgressCard(
+                count: state.history.length,
+                last: state.history.first,
+              ),
             ],
           ],
         ),
@@ -207,11 +240,17 @@ class _ProgressCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         contentPadding: const EdgeInsets.fromLTRB(20, 10, 16, 10),
-        leading: Icon(Icons.insights, color: theme.colorScheme.primary, size: 32),
-        title: Text('I tuoi progressi', style: theme.textTheme.titleMedium),
+        leading: Icon(
+          Icons.insights,
+          color: theme.colorScheme.primary,
+          size: 32,
+        ),
+        title: Text(
+          S.of(context).yourProgress,
+          style: theme.textTheme.titleMedium,
+        ),
         subtitle: Text(
-          '${count == 1 ? '1 allenamento' : '$count allenamenti'} · ultimo '
-          '${MaterialLocalizations.of(context).formatMediumDate(last.startedAt)}',
+          S.of(context).progressSummary(count, formatDate(last.startedAt)),
         ),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push(
@@ -249,7 +288,7 @@ class _PlanSwitcher extends StatelessWidget {
                         : Icons.radio_button_unchecked,
                   ),
                   title: Text(p.name),
-                  subtitle: Text(_daysLabel(p.days.length)),
+                  subtitle: Text(S.of(context).daysCount(p.days.length)),
                   onTap: () {
                     state.setActivePlan(p.id);
                     Navigator.pop(sheetContext);
@@ -258,7 +297,7 @@ class _PlanSwitcher extends StatelessWidget {
               const Divider(),
               ListTile(
                 leading: const Icon(Icons.list_alt),
-                title: const Text('Gestisci schede'),
+                title: Text(S.of(context).managePlans),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   Navigator.push(
@@ -284,8 +323,6 @@ class _PlanSwitcher extends StatelessWidget {
     );
   }
 }
-
-String _daysLabel(int n) => n == 1 ? '1 giorno' : '$n giorni';
 
 class _DayCard extends StatelessWidget {
   const _DayCard({
@@ -333,9 +370,9 @@ class _DayCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       empty
-                          ? 'Nessun esercizio: tocca per aggiungerli'
-                          : '${n == 1 ? '1 esercizio' : '$n esercizi'} · '
-                                '${day.totalSets} serie',
+                          ? S.of(context).noExercisesTapToAdd
+                          : '${S.of(context).exercisesCount(n)} · '
+                                '${S.of(context).sets(day.totalSets)}',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -343,7 +380,7 @@ class _DayCard extends StatelessWidget {
                     if (lastDone != null && !inProgress) ...[
                       const SizedBox(height: 2),
                       Text(
-                        'Ultima volta: ${MaterialLocalizations.of(context).formatMediumDate(lastDone!)}',
+                        S.of(context).lastTimeOn(formatDate(lastDone!)),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -352,7 +389,7 @@ class _DayCard extends StatelessWidget {
                     if (inProgress) ...[
                       const SizedBox(height: 8),
                       Chip(
-                        label: const Text('In corso'),
+                        label: Text(S.of(context).inProgress),
                         avatar: const Icon(Icons.timelapse, size: 18),
                         visualDensity: VisualDensity.compact,
                         side: BorderSide.none,
@@ -395,14 +432,14 @@ class _ResumeCard extends StatelessWidget {
       color: scheme.primaryContainer,
       child: ListTile(
         contentPadding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
-        title: const Text('Allenamento in corso'),
+        title: Text(S.of(context).workoutInProgress),
         subtitle: Text(
-          '${day.name} · $done di $total serie'
+          '${day.name} · ${S.of(context).progress(done, total)}'
           '${plan.id == AppScope.of(context).state.activePlan?.id ? '' : '\n${plan.name}'}',
         ),
         trailing: FilledButton(
           onPressed: () => openWorkout(context, plan, day),
-          child: const Text('Riprendi'),
+          child: Text(S.of(context).resume),
         ),
         onTap: () => openWorkout(context, plan, day),
       ),
@@ -422,21 +459,24 @@ class _EmptyPlan extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 48),
       child: Column(
         children: [
-          Icon(Icons.calendar_view_week, size: 64, color: theme.colorScheme.outline),
-          const SizedBox(height: 16),
-          Text('La scheda è vuota', style: theme.textTheme.titleLarge),
-          const SizedBox(height: 8),
-          const Text(
-            'Aggiungi i giorni di allenamento (es. A, B, C) e i loro esercizi.',
-            textAlign: TextAlign.center,
+          Icon(
+            Icons.calendar_view_week,
+            size: 64,
+            color: theme.colorScheme.outline,
           ),
+          const SizedBox(height: 16),
+          Text(S.of(context).planEmpty, style: theme.textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Text(S.of(context).planEmptyHint, textAlign: TextAlign.center),
           const SizedBox(height: 24),
           FilledButton.icon(
             icon: const Icon(Icons.edit_outlined),
-            label: const Text('Componi la scheda'),
+            label: Text(S.of(context).buildPlan),
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => EditPlanScreen(planId: plan.id)),
+              MaterialPageRoute(
+                builder: (_) => EditPlanScreen(planId: plan.id),
+              ),
             ),
           ),
         ],
@@ -451,6 +491,7 @@ class _WelcomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final t = S.of(context);
     final state = AppScope.of(context).state;
     return Scaffold(
       body: SafeArea(
@@ -471,25 +512,25 @@ class _WelcomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Inserisci la tua scheda una volta sola. In palestra apri '
-                    'l\'esercizio e premi "Serie fatta": il recupero parte da solo, '
-                    'anche a schermo bloccato.',
+                    t.welcomeText,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyLarge,
                   ),
                   const SizedBox(height: 32),
                   FilledButton.icon(
                     icon: const Icon(Icons.add),
-                    label: const Text('Crea la mia scheda'),
+                    label: Text(t.createMyPlan),
                     onPressed: () async {
                       final name = await showTextDialog(
                         context,
-                        title: 'Nuova scheda',
-                        hint: 'es. Scheda autunno',
-                        confirm: 'Crea',
+                        title: t.newPlan,
+                        hint: t.newPlanHint,
+                        confirm: t.create,
                       );
                       if (name == null || !context.mounted) return;
-                      if (!await canAddPlan(context) || !context.mounted) return;
+                      if (!await canAddPlan(context) || !context.mounted) {
+                        return;
+                      }
                       final plan = state.createPlan(name);
                       Navigator.push(
                         context,
@@ -500,15 +541,31 @@ class _WelcomeScreen extends StatelessWidget {
                     },
                   ),
                   const SizedBox(height: 12),
+                  if (photoImportAvailable) ...[
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.document_scanner_outlined),
+                      label: Text(t.photographPaperPlan),
+                      onPressed: () => startPhotoImport(context),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   OutlinedButton.icon(
                     icon: const Icon(Icons.file_open_outlined),
-                    label: const Text('Importa da file'),
+                    label: Text(t.importFromFile),
                     onPressed: () => importFromFileFlow(context),
                   ),
                   const SizedBox(height: 12),
                   TextButton(
                     onPressed: state.addSamplePlan,
-                    child: const Text('Prova con una scheda di esempio'),
+                    child: Text(t.trySamplePlan),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    t.welcomeQrHint,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),

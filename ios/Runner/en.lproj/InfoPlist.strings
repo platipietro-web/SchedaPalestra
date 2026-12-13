@@ -1,0 +1,5 @@
+/* Usage descriptions (English) */
+"NSCameraUsageDescription" = "Used to take a photo of your paper workout plan and turn it into a plan in the app. The photo is read on your phone and is never saved or sent.";
+"NSPhotoLibraryUsageDescription" = "Used to pick the photos of your paper workout plan to import. Photos are read on your phone and are never saved or sent.";
+"NSHealthUpdateUsageDescription" = "Used to save the workouts you finish to Health, with their time and duration.";
+"NSHealthShareUsageDescription" = "The app doesn't read any data from Health: it only saves the workouts you finish.";

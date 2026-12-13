@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../data/exercise_library.dart';
+import '../l10n/strings.dart';
 import '../models/models.dart';
+import 'theme.dart';
 import 'widgets/value_stepper.dart';
 
 class ExerciseEditorResult {
@@ -26,7 +29,7 @@ Future<ExerciseEditorResult?> showExerciseEditor(
       builder: (_) => Dialog(
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560, maxHeight: 820),
+          constraints: const BoxConstraints(maxWidth: 560, maxHeight: 860),
           child: editor,
         ),
       ),
@@ -49,30 +52,33 @@ class ExerciseEditor extends StatefulWidget {
 }
 
 class _ExerciseEditorState extends State<ExerciseEditor> {
-  late final Exercise _base =
-      widget.initial ?? Exercise(id: newId(), name: '');
+  late final Exercise _base = widget.initial ?? Exercise(id: newId(), name: '');
   late final _name = TextEditingController(text: _base.name);
   late final _reps = TextEditingController(text: _base.reps);
   late final _notes = TextEditingController(text: _base.notes);
+  late final _tempo = TextEditingController(text: _base.tempo);
+  late final List<TextEditingController> _perSet = [
+    for (var i = 0; i < Exercise.maxSets; i++)
+      TextEditingController(text: _base.repsFor(i)),
+  ];
   final _nameFocus = FocusNode();
   late int _sets = _base.sets;
   late int _rest = _base.restSeconds;
   late double? _weightKg = _base.weightKg;
   late double? _weightStep = _base.weightStep;
+  late bool _pyramid = _base.isPyramid;
+  late int _warmups = _base.warmupSets;
+  late int _drops = _base.dropSets;
+  late MuscleGroup? _muscle = MuscleGroup.fromKey(_base.muscle);
   bool _triedSave = false;
 
   bool get _isNew => widget.initial == null;
 
-  late final List<String> _suggestions = {
-    ...widget.knownNames,
-    ...commonExerciseNames,
-  }.toList();
-
   @override
   void dispose() {
-    _name.dispose();
-    _reps.dispose();
-    _notes.dispose();
+    for (final c in [_name, _reps, _notes, _tempo, ..._perSet]) {
+      c.dispose();
+    }
     _nameFocus.dispose();
     super.dispose();
   }
@@ -84,16 +90,29 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
       _nameFocus.requestFocus();
       return;
     }
+    final reps = _reps.text.trim();
     Navigator.pop(
       context,
       ExerciseEditorResult(
         _base.copyWith(
           name: name,
           sets: _sets,
-          reps: _reps.text.trim(),
+          reps: reps,
+          repsPerSet: () => _pyramid
+              ? [
+                  for (var i = 0; i < _sets; i++)
+                    _perSet[i].text.trim().isEmpty
+                        ? reps
+                        : _perSet[i].text.trim(),
+                ]
+              : null,
+          warmupSets: _warmups,
+          dropSets: _drops,
           restSeconds: _rest,
           weightKg: () => _weightKg,
           weightStep: () => _weightStep,
+          tempo: _tempo.text.trim(),
+          muscle: () => _muscle?.name,
           notes: _notes.text.trim(),
         ),
         addAnother: addAnother,
@@ -101,14 +120,33 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
     );
   }
 
+  Future<void> _openLibrary() async {
+    final picked = await showModalBottomSheet<LibraryExercise>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const _LibrarySheet(),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _name.text = picked.name(S.current.lang);
+      _muscle = picked.group;
+      _triedSave = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final t = S.of(context);
     final theme = Theme.of(context);
+    final suggestions = {
+      ...widget.knownNames,
+      for (final e in exerciseLibrary) e.name(t.lang),
+    }.toList();
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isNew ? 'Nuovo esercizio' : 'Modifica esercizio'),
+        title: Text(_isNew ? t.newExercise : t.editExercise),
         leading: IconButton(
-          tooltip: 'Annulla',
+          tooltip: t.cancel,
           icon: const Icon(Icons.close),
           onPressed: () => Navigator.pop(context),
         ),
@@ -118,7 +156,7 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
             child: TextButton(
               onPressed: _save,
               child: Text(
-                'Salva',
+                t.save,
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: theme.colorScheme.primary,
                   fontWeight: FontWeight.w800,
@@ -131,122 +169,283 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
-          _NameField(
-            controller: _name,
-            focusNode: _nameFocus,
-            suggestions: _suggestions,
-            autofocus: _isNew,
-            errorText: _triedSave && _name.text.trim().isEmpty
-                ? 'Scrivi il nome dell\'esercizio'
-                : null,
-            onChanged: () {
-              if (_triedSave) setState(() {});
-            },
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _NameField(
+                  controller: _name,
+                  focusNode: _nameFocus,
+                  suggestions: suggestions,
+                  autofocus: _isNew,
+                  errorText: _triedSave && _name.text.trim().isEmpty
+                      ? t.exerciseNameMissing
+                      : null,
+                  onChanged: () {
+                    if (_triedSave) setState(() {});
+                  },
+                  onPicked: (name) {
+                    final match = matchLibrary(name);
+                    if (match != null) setState(() => _muscle = match.group);
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: IconButton.filledTonal(
+                  tooltip: t.exerciseLibrary,
+                  iconSize: 26,
+                  onPressed: _openLibrary,
+                  icon: const Icon(Icons.menu_book_outlined),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _SectionLabel(t.muscleGroup),
+          _Choices<MuscleGroup?>(
+            values: const [null, ...MuscleGroup.values],
+            selected: _muscle,
+            labelOf: (g) => g == null ? t.none : t.muscleName(g),
+            onSelected: (g) => setState(() => _muscle = g),
           ),
           const SizedBox(height: 24),
-          const _SectionLabel('Serie'),
+          _SectionLabel(t.setsLabel),
           _Stepper(
             value: '$_sets',
-            what: 'serie',
+            what: t.setsWord,
             onMinus: _sets > 1 ? () => setState(() => _sets--) : null,
             onPlus: _sets < Exercise.maxSets
                 ? () => setState(() => _sets++)
                 : null,
           ),
           const SizedBox(height: 24),
-          const _SectionLabel('Ripetizioni'),
+          _SectionLabel(t.repsLabel),
           TextField(
             controller: _reps,
             textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              hintText: 'es. 10, 8-12, 30 s, max',
-            ),
+            decoration: InputDecoration(hintText: t.repsHint),
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 8),
-          _QuickChoices<String>(
+          _Choices<String>(
             values: const ['6', '8', '10', '12', '15', '20'],
             selected: _reps.text.trim(),
             labelOf: (v) => v,
             onSelected: (v) => setState(() => _reps.text = v),
           ),
+          const SizedBox(height: 4),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(t.pyramid),
+            subtitle: Text(t.pyramidHint),
+            value: _pyramid,
+            onChanged: (v) => setState(() {
+              _pyramid = v;
+              if (v) {
+                for (var i = 0; i < _sets; i++) {
+                  if (_perSet[i].text.trim().isEmpty || !_base.isPyramid) {
+                    _perSet[i].text = _reps.text.trim();
+                  }
+                }
+              }
+            }),
+          ),
+          if (_pyramid)
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (var i = 0; i < _sets; i++)
+                  SizedBox(
+                    width: 92,
+                    child: TextField(
+                      controller: _perSet[i],
+                      textAlign: TextAlign.center,
+                      decoration: InputDecoration(
+                        labelText: t.setNumber(i + 1),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           const SizedBox(height: 24),
-          const _SectionLabel('Recupero tra le serie'),
+          _SectionLabel(t.restBetweenSets),
           _Stepper(
             value: formatRest(_rest),
-            what: 'recupero',
+            what: t.restWord,
             onMinus: _rest > 0
-                ? () => setState(() => _rest = (_rest - 15).clamp(0, Exercise.maxRestSeconds))
+                ? () => setState(
+                    () =>
+                        _rest = (_rest - 15).clamp(0, Exercise.maxRestSeconds),
+                  )
                 : null,
             onPlus: _rest < Exercise.maxRestSeconds
-                ? () => setState(() => _rest = (_rest + 15).clamp(0, Exercise.maxRestSeconds))
+                ? () => setState(
+                    () =>
+                        _rest = (_rest + 15).clamp(0, Exercise.maxRestSeconds),
+                  )
                 : null,
           ),
           const SizedBox(height: 8),
-          _QuickChoices<int>(
+          _Choices<int>(
             values: const [30, 60, 90, 120, 180],
             selected: _rest,
             labelOf: formatRest,
             onSelected: (v) => setState(() => _rest = v),
           ),
           const SizedBox(height: 24),
-          const _SectionLabel('Peso di partenza'),
+          _SectionLabel(t.startingWeight),
           WeightStepper(
             kg: _weightKg,
             step: _weightStep,
             onChanged: (kg) => setState(() => _weightKg = kg),
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6, left: 2),
-            child: Text(
-              'In allenamento ti viene proposto il peso usato l\'ultima volta.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
+          _Hint(t.startingWeightHint),
           const SizedBox(height: 16),
-          const _SectionLabel('Incremento con − / +'),
-          _QuickChoices<double?>(
+          _SectionLabel(t.weightIncrement),
+          _Choices<double?>(
             values: const [null, ...Exercise.weightSteps],
             selected: _weightStep,
-            labelOf: (v) => v == null ? 'Auto' : '${formatKg(v)} kg',
+            labelOf: (v) => v == null ? t.auto : '${formatKg(v)} kg',
             onSelected: (v) => setState(() => _weightStep = v),
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6, left: 2),
-            child: Text(
-              _weightStep == null
-                  ? 'Auto: 0,5 kg sotto i 10 kg, 1 kg fino a 25 kg, poi 2,5 kg. '
-                        'Puoi anche toccare il numero e scrivere il peso.'
-                  : 'Ogni tocco su − / + cambia il peso di ${formatKg(_weightStep!)} kg.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
+          _Hint(
+            _weightStep == null
+                ? t.autoIncrementHint
+                : t.fixedIncrementHint(formatKg(_weightStep!)),
+          ),
+          const SizedBox(height: 28),
+          Text(t.techniques, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 12),
+          _SectionLabel(t.warmupSets),
+          _Stepper(
+            value: '$_warmups',
+            what: t.warmupWord,
+            onMinus: _warmups > 0 ? () => setState(() => _warmups--) : null,
+            onPlus: _warmups < Exercise.maxWarmups
+                ? () => setState(() => _warmups++)
+                : null,
+          ),
+          _Hint(t.warmupSetsHint),
+          const SizedBox(height: 16),
+          _SectionLabel(t.dropSetsLabel),
+          _Stepper(
+            value: '$_drops',
+            what: t.dropWord,
+            onMinus: _drops > 0 ? () => setState(() => _drops--) : null,
+            onPlus: _drops < Exercise.maxDrops
+                ? () => setState(() => _drops++)
+                : null,
+          ),
+          _Hint(t.dropSetsHint),
+          const SizedBox(height: 16),
+          _SectionLabel(t.tempoLabel),
+          TextField(
+            controller: _tempo,
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(hintText: t.tempoHint),
           ),
           const SizedBox(height: 24),
-          const _SectionLabel('Note (facoltative)'),
+          _SectionLabel(t.notesOptional),
           TextField(
             controller: _notes,
             minLines: 2,
             maxLines: 5,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              hintText: 'es. presa stretta, fermo 1 s in basso',
-            ),
+            decoration: InputDecoration(hintText: t.notesHint),
           ),
           const SizedBox(height: 32),
-          FilledButton(onPressed: _save, child: const Text('Salva')),
+          FilledButton(onPressed: _save, child: Text(t.save)),
           if (_isNew) ...[
             const SizedBox(height: 12),
             OutlinedButton.icon(
               icon: const Icon(Icons.add),
               onPressed: () => _save(addAnother: true),
-              label: const Text('Salva e aggiungi un altro'),
+              label: Text(t.saveAndAddAnother),
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Libreria degli esercizi: ricerca e gruppi muscolari.
+class _LibrarySheet extends StatefulWidget {
+  const _LibrarySheet();
+
+  @override
+  State<_LibrarySheet> createState() => _LibrarySheetState();
+}
+
+class _LibrarySheetState extends State<_LibrarySheet> {
+  String _query = '';
+  MuscleGroup? _group;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = S.of(context);
+    final theme = Theme.of(context);
+    final results = searchLibrary(_query, t.lang, group: _group);
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.8,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: TextField(
+                autofocus: false,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: t.searchExercise,
+                ),
+                onChanged: (v) => setState(() => _query = v),
+              ),
+            ),
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final g in [null, ...MuscleGroup.values])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(g == null ? t.allGroups : t.muscleName(g)),
+                        selected: _group == g,
+                        showCheckmark: false,
+                        onSelected: (_) => setState(() => _group = g),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+            Expanded(
+              child: results.isEmpty
+                  ? Center(child: Text(t.noResults))
+                  : ListView.builder(
+                      itemCount: results.length,
+                      itemBuilder: (context, i) {
+                        final e = results[i];
+                        return ListTile(
+                          title: Text(e.name(t.lang)),
+                          subtitle: Text(
+                            t.muscleName(e.group),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          onTap: () => Navigator.pop(context, e),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -272,6 +471,26 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
+class _Hint extends StatelessWidget {
+  const _Hint(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, left: 2),
+      child: Text(
+        text,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
 class _NameField extends StatelessWidget {
   const _NameField({
     required this.controller,
@@ -280,6 +499,7 @@ class _NameField extends StatelessWidget {
     required this.autofocus,
     required this.errorText,
     required this.onChanged,
+    required this.onPicked,
   });
 
   final TextEditingController controller;
@@ -288,9 +508,11 @@ class _NameField extends StatelessWidget {
   final bool autofocus;
   final String? errorText;
   final VoidCallback onChanged;
+  final ValueChanged<String> onPicked;
 
   @override
   Widget build(BuildContext context) {
+    final t = S.of(context);
     return RawAutocomplete<String>(
       textEditingController: controller,
       focusNode: focusNode,
@@ -301,7 +523,10 @@ class _NameField extends StatelessWidget {
             .where((s) => s.toLowerCase().contains(q) && s.toLowerCase() != q)
             .take(6);
       },
-      onSelected: (_) => onChanged(),
+      onSelected: (v) {
+        onPicked(v);
+        onChanged();
+      },
       fieldViewBuilder: (context, controller, focusNode, onSubmit) => TextField(
         controller: controller,
         focusNode: focusNode,
@@ -310,8 +535,8 @@ class _NameField extends StatelessWidget {
         textInputAction: TextInputAction.next,
         style: Theme.of(context).textTheme.titleMedium,
         decoration: InputDecoration(
-          labelText: 'Nome esercizio',
-          hintText: 'es. Panca piana',
+          labelText: t.exerciseName,
+          hintText: t.exerciseNameHint,
           errorText: errorText,
         ),
         onChanged: (_) => onChanged(),
@@ -320,10 +545,11 @@ class _NameField extends StatelessWidget {
         alignment: Alignment.topLeft,
         child: Material(
           elevation: 6,
+          color: Surfaces.fromContext(context).card,
           borderRadius: BorderRadius.circular(14),
           clipBehavior: Clip.antiAlias,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 280, maxWidth: 480),
+            constraints: const BoxConstraints(maxHeight: 280, maxWidth: 460),
             child: ListView(
               padding: EdgeInsets.zero,
               shrinkWrap: true,
@@ -356,12 +582,13 @@ class _Stepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = S.of(context);
     final theme = Theme.of(context);
     return Row(
       children: [
         IconButton.filledTonal(
           iconSize: 28,
-          tooltip: 'Meno $what',
+          tooltip: t.less(what),
           onPressed: onMinus,
           icon: const Icon(Icons.remove),
         ),
@@ -376,7 +603,7 @@ class _Stepper extends StatelessWidget {
         ),
         IconButton.filledTonal(
           iconSize: 28,
-          tooltip: 'Più $what',
+          tooltip: t.more2(what),
           onPressed: onPlus,
           icon: const Icon(Icons.add),
         ),
@@ -385,8 +612,8 @@ class _Stepper extends StatelessWidget {
   }
 }
 
-class _QuickChoices<T> extends StatelessWidget {
-  const _QuickChoices({
+class _Choices<T> extends StatelessWidget {
+  const _Choices({
     required this.values,
     required this.selected,
     required this.labelOf,
@@ -415,70 +642,3 @@ class _QuickChoices<T> extends StatelessWidget {
     );
   }
 }
-
-/// Nomi comuni per i suggerimenti mentre si scrive.
-const commonExerciseNames = [
-  'Panca piana',
-  'Panca inclinata',
-  'Panca declinata',
-  'Panca piana manubri',
-  'Panca inclinata manubri',
-  'Croci con manubri',
-  'Croci ai cavi',
-  'Chest press',
-  'Pectoral machine',
-  'Piegamenti sulle braccia',
-  'Dip alle parallele',
-  'Lat machine',
-  'Lat machine presa inversa',
-  'Trazioni alla sbarra',
-  'Rematore con bilanciere',
-  'Rematore con manubrio',
-  'Pulley basso',
-  'Pullover',
-  'Stacco da terra',
-  'Stacco rumeno',
-  'Hyperextension',
-  'Squat',
-  'Front squat',
-  'Pressa',
-  'Affondi',
-  'Affondi bulgari',
-  'Leg extension',
-  'Leg curl',
-  'Hip thrust',
-  'Calf raise in piedi',
-  'Calf raise seduto',
-  'Adductor machine',
-  'Abductor machine',
-  'Lento avanti',
-  'Lento avanti manubri',
-  'Military press',
-  'Alzate laterali',
-  'Alzate frontali',
-  'Alzate posteriori',
-  'Tirate al mento',
-  'Face pull',
-  'Shoulder press',
-  'Scrollate',
-  'Curl con bilanciere',
-  'Curl con manubri',
-  'Curl a martello',
-  'Curl alla panca Scott',
-  'Curl ai cavi',
-  'French press',
-  'Pushdown al cavo',
-  'Estensioni sopra la testa',
-  'Kickback',
-  'Crunch',
-  'Crunch inverso',
-  'Plank',
-  'Plank laterale',
-  'Russian twist',
-  'Leg raise',
-  'Ab wheel',
-  'Tapis roulant',
-  'Cyclette',
-  'Ellittica',
-  'Vogatore',
-];

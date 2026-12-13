@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../data/backup_file.dart';
 import '../data/plan_file.dart';
+import '../l10n/strings.dart';
 import '../models/models.dart';
 
 /// Esporta/importa una scheda come file .json.
@@ -18,15 +19,19 @@ class FileTransfer {
   const FileTransfer();
 
   /// Ritorna false se l'utente ha annullato.
-  Future<bool> exportPlan(WorkoutPlan plan, {Rect? shareOrigin}) =>
-      _export(PlanFile.fileNameFor(plan), PlanFile.encode(plan), plan.name, shareOrigin);
+  Future<bool> exportPlan(WorkoutPlan plan, {Rect? shareOrigin}) => _export(
+    PlanFile.fileNameFor(plan),
+    PlanFile.encode(plan),
+    plan.name,
+    shareOrigin,
+  );
 
   Future<bool> exportBackup(BackupData data, {Rect? shareOrigin}) {
     final now = DateTime.now();
     return _export(
       BackupFile.fileName(now),
       BackupFile.encode(data, now: now),
-      'Backup Scheda Palestra',
+      S.current.backupSubject,
       shareOrigin,
     );
   }
@@ -48,7 +53,9 @@ class FileTransfer {
     }
     final result = await SharePlus.instance.share(
       ShareParams(
-        files: [XFile.fromData(bytes, name: fileName, mimeType: 'application/json')],
+        files: [
+          XFile.fromData(bytes, name: fileName, mimeType: 'application/json'),
+        ],
         fileNameOverrides: [fileName],
         subject: subject,
         sharePositionOrigin: shareOrigin,
@@ -70,7 +77,18 @@ class FileTransfer {
     try {
       text = utf8.decode(bytes);
     } on FormatException {
-      throw const FormatException('Il file non è una scheda valida.');
+      throw FormatException(S.current.invalidPlanFile);
+    }
+    return BackupFile.decodeAny(text);
+  }
+
+  /// Legge un file arrivato da un'altra app (WhatsApp, AirDrop, File...).
+  static ImportedFile decodeBytes(List<int> bytes) {
+    final String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException {
+      throw FormatException(S.current.invalidPlanFile);
     }
     return BackupFile.decodeAny(text);
   }

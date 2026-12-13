@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
 import '../data/app_state.dart';
+import '../l10n/strings.dart';
 import '../models/models.dart';
 import '../services/pro.dart';
 import 'common.dart';
@@ -13,19 +14,15 @@ import 'widgets/set_chips.dart';
 String _date(BuildContext context, DateTime d) =>
     MaterialLocalizations.of(context).formatMediumDate(d);
 
-String _shortDate(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
+String _shortDate(DateTime d) => formatShortDate(d);
 
 String _ago(DateTime d, DateTime now) {
-  final days = DateTime(now.year, now.month, now.day)
-      .difference(DateTime(d.year, d.month, d.day))
-      .inDays;
-  if (days <= 0) return 'oggi';
-  if (days == 1) return 'ieri';
-  if (days < 7) return '$days giorni fa';
-  if (days < 14) return '1 settimana fa';
-  if (days < 60) return '${days ~/ 7} settimane fa';
-  return '${days ~/ 30} mesi fa';
+  final days = DateTime(
+    now.year,
+    now.month,
+    now.day,
+  ).difference(DateTime(d.year, d.month, d.day)).inDays;
+  return S.current.daysAgo(days);
 }
 
 // =============================================================================
@@ -42,9 +39,12 @@ class ProgressScreen extends StatelessWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Progressi'),
-          bottom: const TabBar(
-            tabs: [Tab(text: 'Esercizi'), Tab(text: 'Allenamenti')],
+          title: Text(S.of(context).progressTitle),
+          bottom: TabBar(
+            tabs: [
+              Tab(text: S.of(context).exercisesTab),
+              Tab(text: S.of(context).workoutsTab),
+            ],
           ),
         ),
         body: ListenableBuilder(
@@ -53,7 +53,10 @@ class ProgressScreen extends StatelessWidget {
             if (state.history.isEmpty) return const _EmptyHistory();
             final since = scope.pro.historySince(DateTime.now());
             return TabBarView(
-              children: [_ExercisesTab(since: since), _WorkoutsTab(since: since)],
+              children: [
+                _ExercisesTab(since: since),
+                _WorkoutsTab(since: since),
+              ],
             );
           },
         ),
@@ -76,13 +79,12 @@ class _EmptyHistory extends StatelessWidget {
           children: [
             Icon(Icons.insights, size: 64, color: theme.colorScheme.outline),
             const SizedBox(height: 16),
-            Text('Ancora nessun allenamento', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 8),
-            const Text(
-              'Quando concludi un allenamento, qui trovi i pesi di ogni serie '
-              'e i grafici dei tuoi miglioramenti.',
-              textAlign: TextAlign.center,
+            Text(
+              S.of(context).noWorkoutsYet,
+              style: theme.textTheme.titleLarge,
             ),
+            const SizedBox(height: 8),
+            Text(S.of(context).noWorkoutsYetHint, textAlign: TextAlign.center),
           ],
         ),
       ),
@@ -143,9 +145,7 @@ class HiddenHistoryCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    count == 1
-                        ? '1 allenamento più vecchio di ${FreeLimits.historyDays} giorni'
-                        : '$count allenamenti più vecchi di ${FreeLimits.historyDays} giorni',
+                    S.of(context).olderWorkouts(count, FreeLimits.historyDays),
                     style: theme.textTheme.titleSmall,
                   ),
                 ),
@@ -153,8 +153,7 @@ class HiddenHistoryCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Sono salvati sul telefono. Con Pro rivedi tutto lo storico e i '
-              'grafici dall\'inizio.',
+              S.of(context).olderWorkoutsHint,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -163,7 +162,7 @@ class HiddenHistoryCard extends StatelessWidget {
               alignment: Alignment.centerRight,
               child: TextButton(
                 onPressed: () => requirePro(context, ProReason.history),
-                child: const Text('Scopri Pro'),
+                child: Text(S.of(context).discoverPro),
               ),
             ),
           ],
@@ -211,7 +210,7 @@ class _ExerciseSummaryTile extends StatelessWidget {
                     Text(summary.name, style: theme.textTheme.titleMedium),
                     const SizedBox(height: 2),
                     Text(
-                      '${summary.sessions == 1 ? '1 volta' : '${summary.sessions} volte'}'
+                      '${S.of(context).times(summary.sessions)}'
                       ' · ${_ago(summary.lastDate, DateTime.now())}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
@@ -304,7 +303,9 @@ class _Sparkline extends StatelessWidget {
     // Scala minima (30% del valore): piccole variazioni restano piccole.
     final minSpan = maxY.abs() * 0.3;
     final span = maxY - minY;
-    final pad = span < minSpan ? (minSpan - span) / 2 + span * 0.15 : span * 0.15;
+    final pad = span < minSpan
+        ? (minSpan - span) / 2 + span * 0.15
+        : span * 0.15;
     return ExcludeSemantics(
       child: LineChart(
         LineChartData(
@@ -384,7 +385,8 @@ class _WorkoutTile extends StatelessWidget {
         contentPadding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
         title: Text(log.dayName, style: theme.textTheme.titleMedium),
         subtitle: Text(
-          '${_date(context, log.startedAt)} · ${log.totalSets}/${log.plannedSets} serie'
+          '${_date(context, log.startedAt)} · '
+          '${S.of(context).progress(log.totalSets, log.plannedSets)}'
           '${minutes > 0 ? ' · $minutes min' : ''}'
           '${log.volume > 0 ? ' · ${formatThousands(log.volume)} kg' : ''}',
         ),
@@ -402,15 +404,13 @@ class _WorkoutTile extends StatelessWidget {
 // Andamento di un esercizio
 
 enum _Metric {
-  maxWeight('Peso massimo', 'Peso max'),
-  oneRepMax('Massimale stimato', '1RM stimato'),
-  volume('Volume', 'Volume'),
-  reps('Ripetizioni massime', 'Rip. max');
+  maxWeight,
+  oneRepMax,
+  volume,
+  reps;
 
-  const _Metric(this.label, this.shortLabel);
-
-  final String label;
-  final String shortLabel;
+  String get label => S.current.metricLabel(index);
+  String get shortLabel => S.current.metricShortLabel(index);
 
   double? valueOf(ExerciseLog e) => switch (this) {
     _Metric.maxWeight => e.maxWeight,
@@ -422,20 +422,13 @@ enum _Metric {
   String format(double v) => switch (this) {
     _Metric.maxWeight || _Metric.oneRepMax => '${formatKg(v)} kg',
     _Metric.volume => '${formatThousands(v)} kg',
-    _Metric.reps => '${v.round()} rip.',
+    _Metric.reps => '${v.round()} ${S.current.repsUnit}',
   };
 
   /// Grafici disponibili solo con Pro.
   bool get isPro => this == _Metric.oneRepMax || this == _Metric.volume;
 
-  String get help => switch (this) {
-    _Metric.maxWeight => 'Il peso più alto usato in ogni allenamento.',
-    _Metric.oneRepMax =>
-      'Quanto potresti sollevare per una sola ripetizione, stimato da peso e '
-          'ripetizioni (formula di Epley). Utile per confrontare serie diverse.',
-    _Metric.volume => 'Peso × ripetizioni, sommato su tutte le serie.',
-    _Metric.reps => 'Le ripetizioni migliori in una serie.',
-  };
+  String get help => S.current.metricHelp(index);
 
   static List<_Metric> availableFor(Iterable<ExerciseLog> logs) {
     final hasWeight = logs.any((e) => e.maxWeight != null);
@@ -485,7 +478,8 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
         final hidden =
             state.exerciseHistory(widget.exerciseKey).length - points.length;
         final metrics = _Metric.availableFor(points.map((p) => p.$2));
-        final metric = metrics.contains(_metric) && (pro.isPro || !_metric!.isPro)
+        final metric =
+            metrics.contains(_metric) && (pro.isPro || !_metric!.isPro)
             ? _metric!
             : (metrics.firstOrNull ?? _Metric.maxWeight);
         final series = [
@@ -503,11 +497,10 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
                       if (hidden > 0)
                         HiddenHistoryCard(count: hidden)
                       else
-                        const Padding(
-                          padding: EdgeInsets.all(16),
+                        Padding(
+                          padding: const EdgeInsets.all(16),
                           child: Text(
-                            'Questo esercizio non è ancora in nessun '
-                            'allenamento concluso.',
+                            S.of(context).exerciseNotInHistory,
                             textAlign: TextAlign.center,
                           ),
                         ),
@@ -573,8 +566,7 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
                                 child: series.length < 2
                                     ? Center(
                                         child: Text(
-                                          'Il grafico appare dal secondo '
-                                          'allenamento con questo esercizio.',
+                                          S.of(context).chartAppearsLater,
                                           textAlign: TextAlign.center,
                                           style: theme.textTheme.bodyMedium,
                                         ),
@@ -589,14 +581,22 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      Text('Ogni allenamento', style: theme.textTheme.titleMedium),
+                      Text(
+                        S.of(context).everyWorkout,
+                        style: theme.textTheme.titleMedium,
+                      ),
                       const SizedBox(height: 8),
                       for (final (w, e) in points.reversed)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: Card(
                             child: ListTile(
-                              contentPadding: const EdgeInsets.fromLTRB(16, 8, 12, 10),
+                              contentPadding: const EdgeInsets.fromLTRB(
+                                16,
+                                8,
+                                12,
+                                10,
+                              ),
                               title: Text(
                                 '${_date(context, w.startedAt)} · ${w.dayName}',
                                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -614,7 +614,8 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
                               onTap: () => Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => WorkoutDetailScreen(logId: w.id),
+                                  builder: (_) =>
+                                      WorkoutDetailScreen(logId: w.id),
                                 ),
                               ),
                             ),
@@ -647,7 +648,7 @@ class _StatsRow extends StatelessWidget {
       children: [
         Expanded(
           child: _StatTile(
-            label: 'Record',
+            label: S.of(context).record,
             value: metric.format(best.$2),
             caption: _shortDate(best.$1.startedAt),
           ),
@@ -655,7 +656,7 @@ class _StatsRow extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: _StatTile(
-            label: 'Ultima volta',
+            label: S.of(context).lastTimeLabel,
             value: metric.format(last.$2),
             caption: _shortDate(last.$1.startedAt),
           ),
@@ -663,13 +664,13 @@ class _StatsRow extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: _StatTile(
-            label: 'Progresso',
+            label: S.of(context).progressLabel,
             value: series.length < 2
                 ? '—'
                 : '${delta >= 0 ? '+' : '−'}${metric.format(delta.abs())}',
             caption: series.length < 2
-                ? 'dal primo'
-                : 'dal ${_shortDate(first.$1.startedAt)}',
+                ? S.of(context).sinceFirst
+                : S.of(context).since(_shortDate(first.$1.startedAt)),
             positive: series.length >= 2 && delta > 0,
           ),
         ),
@@ -710,7 +711,9 @@ class _StatTile extends StatelessWidget {
           Text(
             label,
             style: theme.textTheme.labelMedium?.copyWith(
-              color: positive ? done.onContainer : theme.colorScheme.onSurfaceVariant,
+              color: positive
+                  ? done.onContainer
+                  : theme.colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 2),
@@ -729,7 +732,9 @@ class _StatTile extends StatelessWidget {
           Text(
             caption,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: positive ? done.onContainer : theme.colorScheme.onSurfaceVariant,
+              color: positive
+                  ? done.onContainer
+                  : theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ],
@@ -764,9 +769,14 @@ class _ProgressChart extends StatelessWidget {
     final labelEvery = (n / 4).ceil().clamp(1, n);
 
     return Semantics(
-      label:
-          '${metric.label}: da ${metric.format(values.first)} a '
-          '${metric.format(values.last)} in $n allenamenti',
+      label: S
+          .of(context)
+          .chartSemantics(
+            metric.label,
+            metric.format(values.first),
+            metric.format(values.last),
+            n,
+          ),
       child: LineChart(
         LineChartData(
           minX: 0,
@@ -813,7 +823,8 @@ class _ProgressChart extends StatelessWidget {
                     return const SizedBox.shrink();
                   }
                   final isLast = i == n - 1;
-                  if (!isLast && (i % labelEvery != 0 || n - 1 - i < labelEvery)) {
+                  if (!isLast &&
+                      (i % labelEvery != 0 || n - 1 - i < labelEvery)) {
                     return const SizedBox.shrink();
                   }
                   return SideTitleWidget(
@@ -898,7 +909,24 @@ class _ProgressChart extends StatelessWidget {
 
   static double _niceInterval(double raw) {
     if (raw <= 0) return 1;
-    const steps = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+    const steps = [
+      0.5,
+      1,
+      2,
+      2.5,
+      5,
+      10,
+      20,
+      25,
+      50,
+      100,
+      200,
+      250,
+      500,
+      1000,
+      2000,
+      5000,
+    ];
     for (final s in steps) {
       if (raw <= s) return s.toDouble();
     }
@@ -927,7 +955,7 @@ class WorkoutDetailScreen extends StatelessWidget {
         if (log == null) {
           return Scaffold(
             appBar: AppBar(),
-            body: const Center(child: Text('Allenamento eliminato.')),
+            body: Center(child: Text(S.of(context).workoutDeleted)),
           );
         }
         final theme = Theme.of(context);
@@ -937,14 +965,13 @@ class WorkoutDetailScreen extends StatelessWidget {
             title: Text(log.dayName),
             actions: [
               IconButton(
-                tooltip: 'Elimina dallo storico',
+                tooltip: S.of(context).deleteFromHistory,
                 icon: const Icon(Icons.delete_outline),
                 onPressed: () async {
                   final ok = await showConfirmDialog(
                     context,
-                    title: 'Eliminare questo allenamento?',
-                    message:
-                        'Le sue serie spariranno dallo storico e dai grafici.',
+                    title: S.of(context).deleteWorkoutTitle,
+                    message: S.of(context).deleteWorkoutMessage,
                   );
                   if (!ok || !context.mounted) return;
                   final messenger = ScaffoldMessenger.of(context);
@@ -954,10 +981,10 @@ class WorkoutDetailScreen extends StatelessWidget {
                     ..hideCurrentSnackBar()
                     ..showSnackBar(
                       SnackBar(
-                        content: const Text('Allenamento eliminato'),
+                        content: Text(S.of(context).workoutDeleted),
                         persist: false,
                         action: SnackBarAction(
-                          label: 'Annulla',
+                          label: S.of(context).undo,
                           onPressed: () => state.restoreWorkoutLog(log),
                         ),
                       ),
@@ -985,27 +1012,27 @@ class WorkoutDetailScreen extends StatelessWidget {
                   children: [
                     Expanded(
                       child: _StatTile(
-                        label: 'Serie',
+                        label: S.of(context).setsLabel,
                         value: '${log.totalSets}/${log.plannedSets}',
-                        caption: 'fatte',
+                        caption: S.of(context).doneCaption,
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: _StatTile(
-                        label: 'Durata',
+                        label: S.of(context).duration,
                         value: minutes > 0 ? '$minutes min' : '—',
-                        caption: 'dalla prima all\'ultima serie',
+                        caption: S.of(context).durationCaption,
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: _StatTile(
-                        label: 'Volume',
+                        label: S.of(context).volume,
                         value: log.volume > 0
                             ? '${formatThousands(log.volume)} kg'
                             : '—',
-                        caption: 'peso × ripetizioni',
+                        caption: S.of(context).volumeCaption,
                       ),
                     ),
                   ],

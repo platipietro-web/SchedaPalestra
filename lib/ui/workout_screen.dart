@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_scope.dart';
+import '../data/planner.dart';
+import '../l10n/strings.dart';
 import '../models/models.dart';
 import 'common.dart';
 import 'progress_screens.dart';
 import 'theme.dart';
 import 'widgets/exercise_card.dart';
 import 'widgets/rest_timer_bar.dart';
+import 'widgets/set_chips.dart';
 import 'widgets/value_stepper.dart';
 
 /// Apre l'allenamento di un giorno. Riprende quello in corso se è lo stesso
@@ -18,6 +21,7 @@ Future<void> openWorkout(
   WorkoutPlan plan,
   WorkoutDay day,
 ) async {
+  final t = S.of(context);
   final scope = AppScope.of(context);
   final state = scope.state;
   if (!state.isSessionFor(plan.id, day.id)) {
@@ -29,13 +33,14 @@ Future<void> openWorkout(
         !s.isDayDone(otherDay)) {
       final ok = await showConfirmDialog(
         context,
-        title: 'Allenamento in corso',
-        message:
-            'Hai già iniziato "${otherDay.name}" '
-            '(${s.doneInDay(otherDay)} di ${otherDay.totalSets} serie). '
-            'Se inizi "${day.name}", "${otherDay.name}" viene chiuso e salvato '
-            "nello storico così com'è.",
-        confirm: 'Inizia ${day.name}',
+        title: t.workoutInProgress,
+        message: t.otherWorkoutStarted(
+          otherDay.name,
+          s.doneInDay(otherDay),
+          otherDay.totalSets,
+          day.name,
+        ),
+        confirm: t.startDay(day.name),
         destructive: false,
       );
       if (!ok) return;
@@ -94,6 +99,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final t = S.of(context);
     final scope = AppScope.of(context);
     final state = scope.state;
     return ListenableBuilder(
@@ -107,7 +113,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         if (plan == null || day == null) {
           return Scaffold(
             appBar: AppBar(),
-            body: const Center(child: Text('Questo giorno non esiste più.')),
+            body: Center(child: Text(t.dayGone)),
           );
         }
         if (session == null) return _NotStarted(plan: plan, day: day);
@@ -122,14 +128,16 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     WorkoutDay day,
     WorkoutSession session,
   ) {
+    final t = S.of(context);
     final scope = AppScope.of(context);
+    final state = scope.state;
     final theme = Theme.of(context);
     final done = session.doneInDay(day);
     final total = day.totalSets;
     final finished = session.isDayDone(day);
-    // Esercizio aperto: quello scelto dall'utente se non è finito,
-    // altrimenti quello da fare adesso.
-    final openId = scope.state.nextExercise(day)?.id;
+    // Passo da fare adesso: decide quale card è aperta.
+    final current = state.plannedSteps(day).firstOrNull;
+    final openId = current?.exercise.id;
     if (openId != _lastOpenId) {
       _lastOpenId = openId;
       if (openId != null) {
@@ -140,44 +148,59 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       }
     }
 
+    Widget card(Exercise e) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: ExerciseCard(
+        key: _cardKey(e.id),
+        exercise: e,
+        logs: session.setsFor(e),
+        step: current?.exercise.id == e.id ? current : null,
+        nextValues: state.suggestionFor(e),
+        lastTime: state.lastLogFor(e.name),
+        onTap: () => _open(context, e),
+        onDone: () => _markStepDone(context, current!),
+        onMore: () => _showActions(context, day, e),
+        onChangeValues: (v) => state.setStepValues(e, current!.kind, v),
+        onSkip: (kind) => state.skipKind(e, kind),
+      ),
+    );
+
     return Scaffold(
       appBar: AppBar(
         title: Text(day.name),
         actions: [
           PopupMenuButton<String>(
-            tooltip: 'Opzioni allenamento',
+            tooltip: t.workoutOptions,
             onSelected: (v) async {
               if (v == 'restart') {
                 final ok = await showConfirmDialog(
                   context,
-                  title: 'Ricominciare da capo?',
-                  message:
-                      'Le serie segnate oggi vengono cancellate e non '
-                      'finiscono nello storico.',
-                  confirm: 'Ricomincia',
+                  title: t.restartTitle,
+                  message: t.restartMessage,
+                  confirm: t.restart,
                 );
                 if (ok) {
                   scope.rest.skip();
-                  scope.state.restartSession();
+                  state.restartSession();
                   _celebrated = false;
                 }
               } else if (v == 'end' && context.mounted) {
                 _end(context);
               }
             },
-            itemBuilder: (_) => const [
+            itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'restart',
                 child: ListTile(
-                  leading: Icon(Icons.restart_alt),
-                  title: Text('Ricomincia da capo'),
+                  leading: const Icon(Icons.restart_alt),
+                  title: Text(t.restartMenu),
                 ),
               ),
               PopupMenuItem(
                 value: 'end',
                 child: ListTile(
-                  leading: Icon(Icons.flag_outlined),
-                  title: Text('Termina allenamento'),
+                  leading: const Icon(Icons.flag_outlined),
+                  title: Text(t.endWorkout),
                 ),
               ),
             ],
@@ -207,7 +230,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   ),
                   const SizedBox(width: 12),
                   Text(
-                    '$done/$total serie',
+                    t.progress(done, total),
                     style: theme.textTheme.labelLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -224,31 +247,27 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
             if (finished)
-              _FinishedCard(session: session, day: day, onEnd: () => _end(context))
-            else if (done == 0)
+              _FinishedCard(
+                session: session,
+                day: day,
+                onEnd: () => _end(context),
+              )
+            else if (session.totalLogged == 0)
               const _Hint(),
-            for (final e in day.exercises)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: ExerciseCard(
-                  key: _cardKey(e.id),
-                  exercise: e,
-                  done: session.setsFor(e),
-                  suggestion: scope.state.suggestionFor(e),
-                  lastTime: scope.state.lastLogFor(e.name),
-                  expanded: openId == e.id,
-                  onTap: () => _open(context, e),
-                  onDone: () => _markSetDone(context, day, e),
-                  onMore: () => _showActions(context, day, e),
-                  onChangeNext: (v) => scope.state.setNextValues(e, v),
+            for (final group in exerciseGroups(day))
+              if (group.length == 1)
+                card(group.single)
+              else
+                _GroupFrame(
+                  circuit: group.length > 2,
+                  children: [for (final e in group) card(e)],
                 ),
-              ),
             if (!finished) ...[
               const SizedBox(height: 8),
               Center(
                 child: TextButton.icon(
                   icon: const Icon(Icons.flag_outlined),
-                  label: const Text('Termina allenamento'),
+                  label: Text(t.endWorkout),
                   onPressed: () => _end(context),
                 ),
               ),
@@ -261,53 +280,52 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
   /// Tocco su una card: la apre (se l'esercizio non è già finito).
   void _open(BuildContext context, Exercise e) {
+    final t = S.of(context);
     final session = AppScope.of(context).state.session;
+    HapticFeedback.selectionClick();
     if (session != null && session.isExerciseDone(e)) {
-      HapticFeedback.selectionClick();
-      _snack(
-        ScaffoldMessenger.of(context),
-        '${e.name} è completato. Usa {menu} per correggere le serie.',
-      );
+      _snack(ScaffoldMessenger.of(context), t.exerciseCompletedUseMenu(e.name));
       return;
     }
-    HapticFeedback.selectionClick();
     AppScope.of(context).state.setFocus(e);
   }
 
-  /// "Serie fatta": registra la serie e fa partire il recupero.
-  void _markSetDone(BuildContext context, WorkoutDay day, Exercise e) {
+  /// "Fatto": registra il passo e fa partire il recupero; si apre da solo il
+  /// passo successivo (anche di un altro esercizio, nelle superserie).
+  void _markStepDone(BuildContext context, PlannedStep step) {
+    final t = S.of(context);
     final scope = AppScope.of(context);
     final state = scope.state;
     final messenger = ScaffoldMessenger.of(context);
+    final e = step.exercise;
+    final values = step.values;
 
-    if (!state.completeSet(e)) return;
+    final result = state.logStep(step, values);
     HapticFeedback.mediumImpact();
-
-    final s = state.session!;
-    // Esercizio finito: si apre da solo il prossimo (vedi nextExercise).
-    final dayDone = s.isDayDone(day);
-    final restStarted = !dayDone && e.restSeconds > 0;
+    final restStarted = result.rest > 0 && result.next != null;
     if (restStarted) {
-      scope.rest.start(e.restSeconds, state.afterRestLabel(day, e));
+      scope.rest.start(result.rest, result.next!.label);
     } else {
       scope.rest.skip();
     }
 
-    final doneNow = s.doneFor(e);
-    final logged = formatSet(s.setsFor(e).last.values);
+    final logged = formatSet(values);
+    final s = state.session!;
     _snack(
       messenger,
-      doneNow >= e.sets
-          ? '${e.name} completato · $logged'
-          : 'Serie $doneNow di ${e.sets} · $logged',
+      s.isExerciseDone(e)
+          ? t.exerciseCompleted(e.name, logged)
+          : '${step.title} · $logged',
       undo: () {
         state.undoSet(e);
+        state.setFocus(e);
         if (restStarted) scope.rest.skip();
         _celebrated = false;
       },
     );
 
-    if (dayDone && !_celebrated) {
+    final day = state.sessionDay;
+    if (day != null && s.isDayDone(day) && !_celebrated) {
       _celebrated = true;
       HapticFeedback.heavyImpact();
     }
@@ -318,6 +336,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     String text, {
     VoidCallback? undo,
   }) {
+    final t = S.of(context);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -327,7 +346,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           persist: false,
           action: undo == null
               ? null
-              : SnackBarAction(label: 'Annulla', onPressed: undo),
+              : SnackBarAction(label: t.undo, onPressed: undo),
         ),
       );
   }
@@ -346,9 +365,13 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       builder: (sheetContext) => ListenableBuilder(
         listenable: state,
         builder: (sheetContext, _) {
+          final t = S.of(sheetContext);
           final theme = Theme.of(sheetContext);
-          final sets = state.session?.setsFor(e) ?? const <SetLog>[];
-          final done = sets.length;
+          final session = state.session;
+          final sets = session?.setsFor(e) ?? const <SetLog>[];
+          final workDone = session?.doneFor(e) ?? 0;
+          final warmupsLeft = session?.warmupsLeft(e) ?? 0;
+          final dropsLeft = session?.dropsLeft(e) ?? 0;
           void close() => Navigator.pop(sheetContext);
           return SafeArea(
             child: SingleChildScrollView(
@@ -366,8 +389,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                         const SizedBox(height: 4),
                         Text(
                           [
-                            formatSetsReps(e.sets, e.reps),
-                            'recupero ${formatRest(e.restSeconds)}',
+                            formatScheme(e),
+                            '${t.rest} ${formatRest(e.restSeconds)}',
+                            if (e.tempo.isNotEmpty) t.tempo(e.tempo),
                           ].join(' · '),
                           style: theme.textTheme.bodyMedium,
                         ),
@@ -383,7 +407,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                       child: Text(
-                        'Serie fatte oggi · tocca per correggere',
+                        t.setsDoneToday,
                         style: theme.textTheme.labelLarge,
                       ),
                     ),
@@ -392,7 +416,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                         dense: true,
                         leading: CircleAvatar(
                           radius: 14,
-                          backgroundColor: DoneColors.fromContext(sheetContext).container,
+                          backgroundColor: DoneColors.fromContext(sheetContext)
+                              .container,
                           child: Text(
                             '${i + 1}',
                             style: theme.textTheme.labelMedium?.copyWith(
@@ -401,7 +426,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                           ),
                         ),
                         title: Text(
-                          formatSet(sets[i].values),
+                          shortSetLog(sets[i]),
                           style: theme.textTheme.titleMedium,
                         ),
                         trailing: const Icon(Icons.edit_outlined),
@@ -409,32 +434,52 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                       ),
                   ],
                   const Divider(),
-                  if (done > 0)
+                  if (sets.isNotEmpty)
                     ListTile(
                       leading: const Icon(Icons.undo),
-                      title: const Text("Togli l'ultima serie"),
+                      title: Text(t.removeLastSet),
                       onTap: () {
                         state.undoSet(e);
                         _celebrated = false;
                         close();
                       },
                     ),
-                  if (done < e.sets)
+                  if (workDone < e.sets)
                     ListTile(
                       leading: const Icon(Icons.done_all),
-                      title: const Text('Segna tutto come fatto'),
+                      title: Text(t.markAllDone),
                       subtitle: Text(
-                        'Con ${formatSet(state.suggestionFor(e))} per ogni serie',
+                        t.markAllDoneSubtitle(
+                          formatSet(state.suggestionFor(e)),
+                        ),
                       ),
                       onTap: () {
                         state.completeAll(e);
                         close();
                       },
                     ),
-                  if (done > 0)
+                  if (warmupsLeft > 0)
+                    ListTile(
+                      leading: const Icon(Icons.local_fire_department_outlined),
+                      title: Text(t.skipWarmups),
+                      onTap: () {
+                        state.skipKind(e, SetKind.warmup);
+                        close();
+                      },
+                    ),
+                  if (dropsLeft > 0 && workDone > 0)
+                    ListTile(
+                      leading: const Icon(Icons.trending_down),
+                      title: Text(t.skipDrops),
+                      onTap: () {
+                        state.skipKind(e, SetKind.drop);
+                        close();
+                      },
+                    ),
+                  if (sets.isNotEmpty)
                     ListTile(
                       leading: const Icon(Icons.restart_alt),
-                      title: const Text('Azzera questo esercizio'),
+                      title: Text(t.resetExercise),
                       onTap: () {
                         state.resetExercise(e);
                         _celebrated = false;
@@ -444,22 +489,17 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   if (e.restSeconds > 0)
                     ListTile(
                       leading: const Icon(Icons.timer_outlined),
-                      title: Text(
-                        'Avvia recupero (${formatRest(e.restSeconds)})',
-                      ),
-                      subtitle: const Text('Senza segnare una serie'),
+                      title: Text(t.startRestOnly(formatRest(e.restSeconds))),
+                      subtitle: Text(t.withoutLogging),
                       onTap: () {
-                        final s = state.session;
-                        scope.rest.start(
-                          e.restSeconds,
-                          s == null ? e.name : state.afterRestLabel(day, e),
-                        );
+                        final next = state.plannedSteps(day).firstOrNull;
+                        scope.rest.start(e.restSeconds, next?.label ?? e.name);
                         close();
                       },
                     ),
                   ListTile(
                     leading: const Icon(Icons.show_chart),
-                    title: const Text('Vedi progressi'),
+                    title: Text(t.viewProgress),
                     onTap: () {
                       close();
                       Navigator.push(
@@ -488,12 +528,14 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     int index,
     SetLog set,
   ) async {
+    final t = S.of(context);
     var values = set.values;
+    final timed = e.isTimedFor(set.isWork ? index : 0);
     final result = await showDialog<SetValues>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
-          title: Text('Serie ${index + 1} · ${e.name}'),
+          title: Text('${shortSetLog(set)} · ${e.name}'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -504,7 +546,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   () => values = values.copyWith(weightKg: () => kg),
                 ),
               ),
-              if (!e.isTimed) ...[
+              if (!timed) ...[
                 const SizedBox(height: 16),
                 RepsStepper(
                   reps: values.reps,
@@ -519,11 +561,11 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Annulla'),
+              child: Text(t.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, values),
-              child: const Text('Salva'),
+              child: Text(t.save),
             ),
           ],
         ),
@@ -535,19 +577,18 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   Future<void> _end(BuildContext context) async {
+    final t = S.of(context);
     final scope = AppScope.of(context);
     final s = scope.state.session;
     final day = scope.state.planById(widget.planId)?.dayById(widget.dayId);
     final unfinished =
-        s != null && day != null && !s.isDayDone(day) && s.doneInDay(day) > 0;
+        s != null && day != null && !s.isDayDone(day) && s.totalLogged > 0;
     if (unfinished) {
       final ok = await showConfirmDialog(
         context,
-        title: 'Terminare l\'allenamento?',
-        message:
-            'Hai fatto ${s.doneInDay(day)} serie su ${day.totalSets}. '
-            'Quelle fatte vengono salvate nello storico.',
-        confirm: 'Termina',
+        title: t.endConfirmTitle,
+        message: t.endConfirmMessage(s.doneInDay(day), day.totalSets),
+        confirm: t.end,
         destructive: false,
       );
       if (!ok) return;
@@ -563,10 +604,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: const Text('Allenamento salvato nello storico'),
+            content: Text(t.savedToHistory),
             persist: false,
             action: SnackBarAction(
-              label: 'Vedi',
+              label: t.view,
               onPressed: () => navigator.push(
                 MaterialPageRoute(
                   builder: (_) => WorkoutDetailScreen(logId: log.id),
@@ -576,6 +617,64 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           ),
         );
     }
+  }
+}
+
+/// Cornice di una superserie o di un circuito: gli esercizi si alternano
+/// senza recupero tra uno e l'altro.
+class _GroupFrame extends StatelessWidget {
+  const _GroupFrame({required this.circuit, required this.children});
+
+  final bool circuit;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = S.of(context);
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.tertiary;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 6),
+            child: Row(
+              children: [
+                Icon(Icons.link, size: 18, color: color),
+                const SizedBox(width: 6),
+                Text(
+                  circuit ? t.circuit : t.superset,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    t.supersetHint,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.only(left: 10),
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: color, width: 3)),
+            ),
+            child: Column(children: children),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -593,12 +692,9 @@ class _Hint extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: IconText(
-              'Apri un esercizio, regola peso e ripetizioni e premi '
-              '"Serie fatta": il recupero parte da solo. Con {menu} correggi le '
-              'serie già fatte.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+              S.of(context).workoutHint,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ),
         ],
@@ -620,11 +716,13 @@ class _FinishedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = S.of(context);
     final theme = Theme.of(context);
     final done = DoneColors.fromContext(context);
     final minutes = session.updatedAt.difference(session.startedAt).inMinutes;
     final volume = session.sets.values
         .expand((l) => l)
+        .where((s) => s.kind != SetKind.warmup)
         .fold<double>(0, (sum, s) => sum + (s.weightKg ?? 0) * (s.reps ?? 0));
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.85, end: 1),
@@ -644,7 +742,7 @@ class _FinishedCard extends StatelessWidget {
             Icon(Icons.emoji_events_rounded, size: 48, color: done.onAccent),
             const SizedBox(height: 8),
             Text(
-              'Allenamento completato!',
+              t.workoutComplete,
               textAlign: TextAlign.center,
               style: theme.textTheme.headlineSmall?.copyWith(
                 color: done.onAccent,
@@ -653,10 +751,11 @@ class _FinishedCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              '${day.totalSets} serie'
-              '${minutes > 0 ? ' in $minutes minuti' : ''}'
-              '${volume > 0 ? ' · ${formatThousands(volume)} kg sollevati' : ''}'
-              '. Ottimo lavoro!',
+              t.finishedSummary(
+                day.totalSets,
+                minutes,
+                volume > 0 ? formatThousands(volume) : null,
+              ),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyLarge?.copyWith(color: done.onAccent),
             ),
@@ -667,7 +766,7 @@ class _FinishedCard extends StatelessWidget {
                 foregroundColor: done.accent,
               ),
               onPressed: onEnd,
-              child: const Text('Termina e torna alla scheda'),
+              child: Text(t.endAndBack),
             ),
           ],
         ),
@@ -689,7 +788,7 @@ class _NotStarted extends StatelessWidget {
       body: Center(
         child: FilledButton.icon(
           icon: const Icon(Icons.play_arrow),
-          label: const Text('Inizia allenamento'),
+          label: Text(S.of(context).startWorkout),
           onPressed: () {
             AppScope.of(context).rest.skip();
             AppScope.of(context).state.startSession(plan.id, day.id);

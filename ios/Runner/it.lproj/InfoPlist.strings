@@ -1,0 +1,5 @@
+/* Descrizioni dei permessi (italiano) */
+"NSCameraUsageDescription" = "Serve per fotografare la scheda di carta e trasformarla in una scheda nell'app. La foto viene letta sul telefono e non viene salvata né inviata.";
+"NSPhotoLibraryUsageDescription" = "Serve per scegliere le foto della scheda di carta da importare. Le foto vengono lette sul telefono e non vengono salvate né inviate.";
+"NSHealthUpdateUsageDescription" = "Serve per salvare in Salute gli allenamenti che concludi, con orario e durata.";
+"NSHealthShareUsageDescription" = "L'app non legge dati da Salute: salva soltanto gli allenamenti che concludi.";

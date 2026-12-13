@@ -5,8 +5,12 @@ App per gestire la scheda di allenamento e seguire i propri progressi. **Funzion
 - **iPhone** (uso principale): in palestra apri l'esercizio, regoli peso e ripetizioni e premi **Serie fatta** (4 × 10 → **3 × 10 mancanti**, anello 0/4 → 1/4); il **timer di recupero parte da solo** e lo vedi anche a **schermo bloccato e nella Dynamic Island**, con i pulsanti +15s e Salta.
 - **Web nel browser** (comodo dal PC): crei e modifichi le schede con tastiera e schermo grande.
 - **Progressi**: storico di ogni allenamento e grafici per esercizio (peso massimo, massimale stimato, volume).
+- **Schede reali**: piramidali (12/10/8/6), superserie e circuiti, serie di riscaldamento e drop set (registrati a parte, fuori dai record), tempo di esecuzione e note.
+- **Partire senza fatica**: **foto della scheda di carta** → scheda pronta (testo letto sul telefono), **codice QR** da inquadrare con la fotocamera, file aperti direttamente da WhatsApp/AirDrop/File, libreria di ~110 esercizi in italiano e inglese con gruppo muscolare.
+- **Apple Salute**: ogni allenamento concluso può finire in Salute e Fitness.
+- **Italiano e inglese**: lingua scelta al primo avvio, modificabile in Impostazioni.
 
-Per passare dati tra dispositivi si usano file `.json`: una **scheda** (PC → telefono, o trainer → cliente) oppure un **backup completo** (schede + storico).
+Per passare dati tra dispositivi si usano codici QR o file `.json`: una **scheda** (PC → telefono, o trainer → cliente) oppure un **backup completo** (schede + storico).
 
 ## Gratis e Pro
 
@@ -18,7 +22,9 @@ L'esperienza in palestra è **sempre gratis e completa**. Pro (acquisto in-app *
 | Fino a **2 schede** (aggiornare una scheda già presente con un file è sempre possibile) | Schede illimitate |
 | Storico e grafici degli **ultimi 30 giorni** | Tutto lo storico |
 | Grafico del peso massimo (o ripetizioni) | Anche massimale stimato e volume |
-| Esporta/importa schede, **ripristina** un backup | **Crea** il backup completo |
+| Esporta/importa schede (file, QR), **ripristina** un backup | **Crea** il backup completo |
+| **Prima** scheda da foto | Schede da foto illimitate |
+| Apple Salute, lingua, superserie, piramidali, riscaldamento, drop | — |
 | Tema chiaro/scuro | Colori dell'app (blu, viola, rosa, grafite) |
 
 Regole seguite: gli allenamenti più vecchi **non vengono mai cancellati** (sono solo nascosti, con Pro tornano tutti); la schermata Pro si apre solo quando tocchi una funzione Pro o dal menu, **mai durante l'allenamento** e mai all'avvio; il ripristino di un backup è sempre gratis.
@@ -33,15 +39,19 @@ Nelle build di sviluppo (debug) c'è "Simula Pro" in Impostazioni e "Simula acqu
 |---|---|
 | Schede | più schede, una "in uso"; crea, rinomina, duplica, elimina, scheda di esempio |
 | Giorni | A/B/C…, riordino trascinando ≡, duplica giorno; sulla home "Ultima volta: …" per ogni giorno |
-| Esercizi | nome (con suggerimenti), serie, ripetizioni (`10`, `8-12`, `45 s`), recupero, peso di partenza, **incremento pesi** (Auto: 0,5 kg sotto i 10 kg, 1 kg fino a 25, poi 2,5; oppure fisso 0,5/1/1,25/2/2,5/5), note; "Salva e aggiungi un altro" |
+| Esercizi | nome (dalla **libreria** IT/EN con ricerca e gruppi muscolari, o libero), gruppo muscolare, serie, ripetizioni (`10`, `8-12`, `45 s`) o **piramidale** (ripetizioni per ogni serie), recupero, peso di partenza, **incremento pesi** (Auto: 0,5 kg sotto i 10 kg, 1 kg fino a 25, poi 2,5; oppure fisso 0,5/1/1,25/2/2,5/5), **tecniche**: serie di riscaldamento (metà peso, recupero breve), drop set (subito dopo l'ultima serie, −25% di peso), tempo di esecuzione (es. 3-1-1); note; "Salva e aggiungi un altro" |
+| Superserie | nel giorno, il pulsante 🔗 tra due esercizi li lega: si alternano A1 → B1 senza recupero, poi recupero dopo il giro (con 3+ esercizi è un circuito) |
+| Scheda da foto | (iPhone) fotocamera o fino a 5 foto; il testo viene letto sul telefono (Vision) e capisce `4x10`, `4 x 8-10`, `4x12/10/8/6`, `3x30"`, `4 serie da 10`, tabelle a colonne, recuperi (`rec 90"`, `1'30"`, `2'`), kg, giorni (`Giorno A`, `Lunedì`, `B - Gambe`), superserie (`A1/A2`, `+`), riscaldamento e drop; poi si controlla tutto prima di salvare |
+| QR | menu ⋮ → **Condividi con QR**: il codice contiene tutta la scheda (compressa), si inquadra con la fotocamera dell'iPhone e si apre nell'app, senza internet; anche dallo schermo del PC |
 | Allenamento | tocco sulla card = la apre (peso e ripetizioni proposti, −/+); **Serie fatta** = registra e fa partire il recupero; la card aperta si porta da sola in vista; "Annulla" subito dopo; **⋮** (o pressione lunga) per correggere una serie, toglierla, azzerare, segnare tutto o avviare solo il recupero |
 | Schermata di blocco | Live Activity (iOS 16.1+), anche nella Dynamic Island. **Tra una serie e l'altra**: esercizio, "Serie 3 di 4 · 10 rip.", **− peso +** e **Fatta**. **Durante il recupero**: conto alla rovescia con barra, **+15s** e **Salta**, e cosa viene dopo. I pulsanti (iOS 17+) funzionano senza sbloccare e con l'app chiusa; segue l'esercizio aperto nell'app; riaprendo l'app si ritrova tutto allineato |
 | Peso proposto | quello della **stessa serie dell'ultimo allenamento** con quell'esercizio (riconosciuto per nome, anche in un'altra scheda); se cambi il peso durante l'allenamento, le serie successive lo mantengono; la prima volta, quello della scheda |
 | Timer | conto alla rovescia, −15 s / +15 s, Salta; notifica a schermo bloccato; riprende se l'app viene chiusa |
+| Apple Salute | Impostazioni → *Salva gli allenamenti in Salute*: allenamento di forza con orario di inizio e fine (solo scrittura) |
 | Storico | ogni allenamento concluso viene salvato (anche se interrotto o dimenticato aperto per più di 6 ore); dettaglio con serie, durata, volume; eliminabile con "Annulla" |
 | Grafici | per esercizio: peso massimo, massimale stimato (Epley), volume (o ripetizioni per gli esercizi a corpo libero); record, ultima volta, progresso |
 | Backup | file con tutte le schede e lo storico; il ripristino **aggiunge** ciò che manca e non cancella niente |
-| Impostazioni | aspetto automatico/chiaro/scuro, colore, backup, importa, ripristina acquisti |
+| Impostazioni | lingua (italiano/inglese), aspetto automatico/chiaro/scuro, colore, Apple Salute, backup, importa, ripristina acquisti |
 | Aspetto | carattere Inter incluso nell'app, card chiare con bordo sottile su sfondo grigio caldo, tema chiaro/scuro automatico, layout centrato sul PC |
 
 ## Avvio
@@ -50,7 +60,7 @@ Serve Flutter (testato con 3.47.5).
 
 ```bash
 flutter pub get
-flutter test                 # 55 test (+3 saltati: generatore icone)
+flutter test                 # 77 test (+3 saltati: generatore icone)
 flutter run -d chrome        # versione web su http://localhost:3100
 ```
 
@@ -65,6 +75,8 @@ La porta web è fissa (`web_dev_config.yaml`): i dati della versione web stanno 
 
 `--pro` usa `--dart-define=PRO_SVILUPPATORE=true`: **non usarlo mai** per le build destinate a TestFlight o all'App Store (`flutter build ipa` senza opzioni).
 
+**Apple Salute e profilo di sviluppo.** L'app ora usa la capability *HealthKit* (`ios/Runner/Runner.entitlements`). Il profilo di sviluppo va rigenerato una volta da Xcode: apri `ios/Runner.xcworkspace` → target *Runner* → *Signing & Capabilities* (con il tuo Apple ID in *Xcode → Settings → Accounts*) e lascia che Xcode aggiorni il profilo; in quella schermata deve comparire **HealthKit**. Se il profilo non si aggiorna, `./tool/installa_iphone.sh --pro --senza-salute` firma senza Salute (l'interruttore in Impostazioni dirà che il permesso non è concesso).
+
 ### Sul tuo iPhone (da Xcode, la prima volta)
 
 1. Apri `ios/Runner.xcworkspace` in Xcode → target *Runner* → *Signing & Capabilities* → scegli il tuo *Team* (va bene anche un Apple ID gratuito).
@@ -77,10 +89,10 @@ Con un Apple ID gratuito l'app installata scade dopo 7 giorni (poi va reinstalla
 
 ## Spostare i dati
 
-**Una scheda dal PC al telefono**
-1. Sul PC (web): menu ⋮ → **Esporta scheda (file)** → viene scaricato `scheda-….json`.
-2. Mandalo all'iPhone: AirDrop, iCloud Drive, mail, WhatsApp…
-3. Sull'iPhone: menu ⋮ → **Importa da file**. Se la scheda c'è già puoi **sostituirla** (aggiornamento) o **tenerle entrambe**.
+**Una scheda dal PC al telefono (o dal trainer al cliente)**
+- **Con il QR**: menu ⋮ → **Condividi con QR**, poi inquadra il codice con la fotocamera dell'iPhone e tocca il link. Funziona anche dallo schermo del PC.
+- **Con un file**: menu ⋮ → **Esporta scheda (file)** → `scheda-….json`; mandalo con AirDrop, WhatsApp, mail…; sull'iPhone tocca il file → *Condividi* → **Scheda Palestra** (oppure, nell'app, menu ⋮ → **Importa da file**).
+- Se la scheda c'è già puoi **sostituirla** (aggiornamento) o **tenerle entrambe**.
 
 **Tutto (schede + storico)**: menu ⋮ → **Backup completo**, poi sull'altro dispositivo **Importa da file** con lo stesso file. Consigliato ogni tanto come copia di sicurezza: i dati stanno solo sul dispositivo (sull'iPhone sono inclusi anche nel backup iCloud del telefono).
 
@@ -88,10 +100,18 @@ Con un Apple ID gratuito l'app installata scade dopo 7 giorni (poi va reinstalla
 
 ```
 lib/
-  models/models.dart           Scheda, Giorno, Esercizio, Serie, Allenamento in corso, Storico
+  l10n/strings.dart            tutti i testi, in italiano e inglese (S.of(context), S.current)
+  models/models.dart           Scheda, Giorno, Esercizio, Serie (lavoro/riscaldamento/drop), Allenamento in corso, Storico
   data/app_state.dart          stato, peso proposto, storico, salvataggio locale
+  data/planner.dart            ordine dei passi: riscaldamento, giri delle superserie, drop, recuperi
+  data/exercise_library.dart   libreria esercizi IT/EN con gruppi muscolari
+  data/plan_text_parser.dart   testo di una foto → scheda
+  data/plan_link.dart          scheda ↔ link schedapalestra:// per i QR
   data/plan_file.dart          file .json di una scheda (formato v2; legge anche v1)
   data/backup_file.dart        file di backup completo
+  services/health.dart         Apple Salute (canale nativo)
+  services/text_recognition.dart  lettura del testo nelle foto (canale nativo)
+  services/incoming.dart       link e file aperti da altre app (canale nativo)
   services/rest_timer.dart     timer di recupero (basato sull'orario di fine)
   services/notifications.dart  notifica di fine recupero (iOS)
   services/file_transfer.dart  esporta/importa file (web e iPhone)
@@ -99,6 +119,9 @@ lib/
   ui/                          schermate (allenamento, modifica, progressi)
 ios/RestActivity/              estensione Live Activity (SwiftUI): aspetto e pulsanti
 ios/Runner/RestActivityController.swift  Live Activity: coda delle serie, Fatta, −/+ peso, +15s, Salta (anche ad app chiusa)
+ios/Runner/IncomingController.swift      link dei QR e file .json aperti da WhatsApp/AirDrop/File
+ios/Runner/HealthController.swift        salvataggio degli allenamenti in Salute (HKWorkoutBuilder)
+ios/Runner/TextRecognizer.swift          testo delle foto con Vision, sul telefono
 ```
 
 ## Pubblicazione: cosa manca
@@ -117,14 +140,16 @@ ios/Runner/RestActivityController.swift  Live Activity: coda delle serie, Fatta,
 - [x] Manifest privacy (`ios/Runner/PrivacyInfo.xcprivacy`), dichiarazione crittografia (`ITSAppUsesNonExemptEncryption = NO`), schermata di avvio col logo.
 - [x] Testi della scheda App Store, risposte al questionario privacy e note per la revisione: `docs/app_store.md`.
 - [ ] Screenshot per iPhone 6,9" (sequenza consigliata in `docs/app_store.md`).
-- [ ] Prova su un iPhone vero (le notifiche a schermo bloccato non si possono verificare nel simulatore).
+- [ ] Prova su un iPhone vero (le notifiche a schermo bloccato non si possono verificare nel simulatore): scheda da foto, QR da un altro iPhone, Salute.
+- [ ] Sull'App ID (developer.apple.com → Identifiers) attivare **HealthKit**; in App Store Connect indicare l'uso di Salute nelle note per la revisione (testo pronto in `docs/app_store.md`).
+- [ ] Scheda App Store anche in **inglese** (testi in `docs/app_store.md`) e indirizzi `privacy-en.html` / `support.html`.
 
 **Web**
-- [ ] `./tool/build_web.sh` (non `flutter build web` da solo: lo script carica motore grafico e caratteri dal tuo sito invece che da Google, come dichiarato nella privacy) e pubblicazione della cartella `build/web` su un hosting statico gratuito (GitHub Pages, Netlify, Cloudflare Pages). Così diventano pubbliche anche `privacy.html` e `supporto.html`, i cui indirizzi vanno inseriti su App Store Connect.
+- [ ] `./tool/build_web.sh` (non `flutter build web` da solo: lo script carica motore grafico e caratteri dal tuo sito invece che da Google, come dichiarato nella privacy) e pubblicazione della cartella `build/web` su un hosting statico gratuito (GitHub Pages, Netlify, Cloudflare Pages). Così diventano pubbliche anche `privacy.html`, `privacy-en.html`, `supporto.html` e `support.html`, i cui indirizzi vanno inseriti su App Store Connect.
 
 **Possibili aggiunte dopo**
-- Inglese (adesso l'app è solo in italiano).
-- Aprire un file `.json` toccandolo direttamente da AirDrop/File.
+- Altre lingue (spagnolo, tedesco…): basta un argomento in più in `S._t` di `lib/l10n/strings.dart`.
+- Nome dell'app per il mercato estero (ora "Scheda Palestra" anche in inglese).
 - Schermo sempre acceso durante l'allenamento.
 - Sincronizzazione automatica online (account + database): non serve per nessuna funzione attuale, solo per evitare il passaggio tramite file.
 - Altre funzioni Pro: widget, Apple Watch.

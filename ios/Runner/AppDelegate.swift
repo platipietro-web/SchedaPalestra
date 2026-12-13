@@ -38,5 +38,18 @@ import UserNotifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "RestActivityController") {
       RestActivityController.shared.attach(messenger: registrar.messenger())
     }
+    // Schede da codici QR e da file aperti con altre app.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "IncomingController") {
+      IncomingController.shared.attach(messenger: registrar.messenger())
+      registrar.addSceneDelegate(IncomingController.shared)
+    }
+    // Apple Salute.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HealthController") {
+      HealthController.shared.attach(messenger: registrar.messenger())
+    }
+    // Lettura della scheda di carta dalle foto.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TextRecognizer") {
+      TextRecognizer.shared.attach(messenger: registrar.messenger())
+    }
   }
 }

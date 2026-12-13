@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
+import '../l10n/strings.dart';
 import '../services/pro.dart';
 import 'common.dart';
 import 'privacy_screen.dart';
@@ -9,22 +10,15 @@ import 'theme.dart';
 
 /// Perché si sta mostrando la schermata Pro (per un titolo pertinente).
 enum ProReason {
-  general(null),
-  plans(
-    'Con la versione gratuita puoi avere ${FreeLimits.maxPlans} schede. '
-    'Con Pro non hai limiti.',
-  ),
-  history(
-    'La versione gratuita mostra gli ultimi ${FreeLimits.historyDays} giorni. '
-    'I tuoi allenamenti più vecchi sono al sicuro: con Pro li rivedi tutti.',
-  ),
-  charts('Massimale stimato e volume sono grafici Pro.'),
-  backup('Il backup completo di schede e storico fa parte di Pro.'),
-  colors('I colori dell\'app fanno parte di Pro.');
+  general,
+  plans,
+  history,
+  charts,
+  photo,
+  backup,
+  colors;
 
-  const ProReason(this.message);
-
-  final String? message;
+  String? get message => S.current.proReasonMessage(this);
 }
 
 /// Se Pro è attivo ritorna subito true; altrimenti mostra la schermata Pro
@@ -64,7 +58,7 @@ class ProScreen extends StatelessWidget {
       builder: (context, _) => Scaffold(
         appBar: AppBar(
           leading: IconButton(
-            tooltip: 'Chiudi',
+            tooltip: S.of(context).close,
             icon: const Icon(Icons.close),
             onPressed: () => Navigator.pop(context),
           ),
@@ -81,48 +75,29 @@ class _Offer extends StatelessWidget {
   final ProReason reason;
   final ProStore pro;
 
-  static const _benefits = <(ProReason, IconData, String, String)>[
-    (
-      ProReason.plans,
-      Icons.library_add_outlined,
-      'Schede illimitate',
-      'Una per ogni periodo, obiettivo o allenatore.',
-    ),
-    (
-      ProReason.history,
-      Icons.history,
-      'Tutto lo storico',
-      'Ogni allenamento dal primo giorno, non solo gli ultimi '
-          '${FreeLimits.historyDays} giorni.',
-    ),
-    (
-      ProReason.charts,
-      Icons.insights,
-      'Grafici avanzati',
-      'Massimale stimato e volume per ogni esercizio.',
-    ),
-    (
-      ProReason.backup,
-      Icons.backup_outlined,
-      'Backup completo',
-      'Schede e storico in un file, per cambiare telefono o usarli sul PC.',
-    ),
-    (
-      ProReason.colors,
-      Icons.palette_outlined,
-      'Colori dell\'app',
-      'Scegli il colore che preferisci.',
-    ),
-  ];
+  static const _icons = {
+    ProReason.plans: Icons.library_add_outlined,
+    ProReason.history: Icons.history,
+    ProReason.charts: Icons.insights,
+    ProReason.photo: Icons.document_scanner_outlined,
+    ProReason.backup: Icons.backup_outlined,
+    ProReason.colors: Icons.palette_outlined,
+  };
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final t = S.of(context);
+    final all = [
+      for (final MapEntry(key: r, value: icon) in _icons.entries)
+        if (r != ProReason.photo || !kIsWeb)
+          (r, icon, t.proBenefitTitle(r), t.proBenefitSubtitle(r)),
+    ];
     // Il vantaggio legato al motivo per cui si è arrivati qui va in cima.
     final benefits = [
-      ..._benefits.where((b) => b.$1 == reason),
-      ..._benefits.where((b) => b.$1 != reason),
+      ...all.where((b) => b.$1 == reason),
+      ...all.where((b) => b.$1 != reason),
     ];
 
     return Column(
@@ -160,7 +135,7 @@ class _Offer extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  reason.message ?? 'Sblocca tutto, per sempre.',
+                  reason.message ?? t.unlockForever,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyLarge?.copyWith(
                     color: scheme.onSurfaceVariant,
@@ -191,8 +166,7 @@ class _Offer extends StatelessWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Sempre gratis: allenamento, timer di recupero, peso '
-                          'proposto e condivisione delle schede.',
+                          t.alwaysFree,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: DoneColors.fromContext(context).onContainer,
                           ),
@@ -294,14 +268,11 @@ class _BuyBar extends StatelessWidget {
       case PurchaseResult.cancelled:
         break;
       case PurchaseResult.pending:
-        showMessage(
-          context,
-          'Acquisto in attesa di approvazione: Pro si attiverà da solo.',
-        );
+        showMessage(context, S.of(context).purchasePending);
       case PurchaseResult.failed:
-        showMessage(context, 'Acquisto non riuscito. Riprova tra poco.');
+        showMessage(context, S.of(context).purchaseFailed);
       case PurchaseResult.unavailable:
-        showMessage(context, 'Il negozio non è disponibile in questo momento.');
+        showMessage(context, S.of(context).storeUnavailable);
     }
   }
 
@@ -310,9 +281,7 @@ class _BuyBar extends StatelessWidget {
     if (!context.mounted) return;
     showMessage(
       context,
-      found
-          ? 'Acquisto ripristinato'
-          : 'Nessun acquisto Pro trovato per questo ID Apple.',
+      found ? S.of(context).purchaseRestored : S.of(context).noPurchaseFound,
     );
   }
 
@@ -323,12 +292,13 @@ class _BuyBar extends StatelessWidget {
     final caption = theme.textTheme.bodySmall?.copyWith(
       color: scheme.onSurfaceVariant,
     );
+    final t = S.of(context);
 
     final List<Widget> children;
     if (pro.platformUnsupported) {
       children = [
         Text(
-          'Pro si acquista dall\'app Scheda Palestra per iPhone.',
+          t.proOnIphone,
           textAlign: TextAlign.center,
           style: theme.textTheme.titleSmall,
         ),
@@ -343,15 +313,14 @@ class _BuyBar extends StatelessWidget {
                   child: CircularProgressIndicator(strokeWidth: 2.5),
                 )
               : Text(
-                  pro.price == null ? 'Sblocca Pro' : 'Sblocca Pro · ${pro.price}',
+                  pro.price == null
+                      ? t.unlockPro
+                      : '${t.unlockPro} · ${pro.price}',
                 ),
         ),
         const SizedBox(height: 8),
         Text(
-          pro.canPurchase
-              ? 'Pagamento unico, nessun abbonamento. Vale su tutti i tuoi '
-                    'dispositivi con lo stesso ID Apple.'
-              : 'Il negozio non è raggiungibile in questo momento. Riprova più tardi.',
+          pro.canPurchase ? t.oneTimePayment : t.storeUnreachable,
           textAlign: TextAlign.center,
           style: caption,
         ),
@@ -361,7 +330,7 @@ class _BuyBar extends StatelessWidget {
           children: [
             TextButton(
               onPressed: pro.busy ? null : () => _restore(context),
-              child: const Text('Ripristina acquisti'),
+              child: Text(t.restorePurchases),
             ),
             Text('·', style: caption),
             TextButton(
@@ -378,7 +347,9 @@ class _BuyBar extends StatelessWidget {
 
     return Material(
       color: Surfaces.fromContext(context).card,
-      shape: Border(top: BorderSide(color: Surfaces.fromContext(context).border)),
+      shape: Border(
+        top: BorderSide(color: Surfaces.fromContext(context).border),
+      ),
       child: SafeArea(
         top: false,
         child: ResponsiveBody(
@@ -426,21 +397,28 @@ class _Thanks extends StatelessWidget {
               child: CircleAvatar(
                 radius: 44,
                 backgroundColor: done.accent,
-                child: Icon(Icons.check_rounded, size: 52, color: done.onAccent),
+                child: Icon(
+                  Icons.check_rounded,
+                  size: 52,
+                  color: done.onAccent,
+                ),
               ),
             ),
             const SizedBox(height: 20),
-            Text('Pro attivo', style: theme.textTheme.headlineMedium),
+            Text(
+              S.of(context).proActive,
+              style: theme.textTheme.headlineMedium,
+            ),
             const SizedBox(height: 8),
             Text(
-              'Grazie per il supporto! Ora hai tutto sbloccato.',
+              S.of(context).thanksUnlocked,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyLarge,
             ),
             const SizedBox(height: 24),
             FilledButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Continua'),
+              child: Text(S.of(context).continueLabel),
             ),
           ],
         ),

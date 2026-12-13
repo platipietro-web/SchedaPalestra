@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../l10n/strings.dart';
 import 'rest_timer.dart';
 
 /// Notifica locale di fine recupero sull'iPhone.
@@ -57,10 +58,10 @@ class RestNotifications implements RestAlarm {
       await _plugin.cancel(id: _restNotificationId);
       await _plugin.zonedSchedule(
         id: _restNotificationId,
-        title: 'Recupero finito 💪',
+        title: S.current.restNotificationTitle,
         body: label.isEmpty
-            ? 'Vai con la prossima serie!'
-            : 'Ora: $label',
+            ? S.current.restNotificationGeneric
+            : S.current.restNotificationBody(label),
         scheduledDate: tz.TZDateTime.from(at.toUtc(), tz.UTC),
         notificationDetails: const NotificationDetails(
           iOS: DarwinNotificationDetails(

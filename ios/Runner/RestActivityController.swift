@@ -28,28 +28,81 @@ struct LiveQueue: Codable {
   var planId: String
   var dayId: String
   var dayName: String
+  /// Serie di lavoro del giorno (riscaldamento e drop non contano).
   var total: Int
   var done: Int
   var steps: [LiveStep]
+  /// Testi e formati nella lingua dell'app (facoltativo: le code salvate
+  /// dalle versioni precedenti non ce l'hanno).
+  var strings: LiveStrings?
+}
+
+struct LiveStrings: Codable {
+  var decimalComma: Bool?
+  var reps: String?
+  var noWeight: String?
+  /// "%d/%d serie".
+  var progress: String?
+  var done: String?
+  var restOver: String?
+  var finished: String?
+  var greatJob: String?
+  var skipRest: String?
+  var less: String?
+  var more: String?
+  var notificationTitle: String?
+  /// "Ora: %@".
+  var notificationBody: String?
+  var notificationGeneric: String?
 }
 
 struct LiveStep: Codable {
   var exerciseId: String
   var name: String
+  /// "work", "warmup" o "drop" (nil nelle code vecchie = "work").
+  var kind: String?
+  /// "Serie 3 di 4", "Riscaldamento 1 di 2", "Drop 1 di 2".
+  var title: String?
+  /// "Panca piana · serie 3 di 4".
+  var label: String?
   var set: Int
   var sets: Int
   var kg: Double?
   var reps: Int?
   var repsLabel: String
+  /// Recupero dopo questo passo (0 dentro una superserie o prima di un drop).
   var rest: Int
   var step: Double?
+  /// Chiave dei valori scelti per le prossime serie (WorkoutSession.next).
+  var nextKey: String?
 
-  /// "Panca piana · serie 3 di 4" (come AppState.nextSetLabel).
-  var label: String { "\(name) · serie \(set) di \(sets)" }
+  var kindName: String { kind ?? "work" }
 
-  /// "Serie 3 di 4 · 10 rip.".
-  var info: String {
-    repsLabel.isEmpty ? "Serie \(set) di \(sets)" : "Serie \(set) di \(sets) · \(repsLabel)"
+  var displayTitle: String { title ?? "\(set)/\(sets)" }
+
+  var displayLabel: String { label ?? "\(name) · \(set)/\(sets)" }
+
+  /// Valore di SetLog.kind in JSON ('tipo'), nil per le serie di lavoro.
+  var jsonKind: String? {
+    switch kindName {
+    case "warmup": return "riscaldamento"
+    case "drop": return "drop"
+    default: return nil
+    }
+  }
+
+  /// Carico della serie: "62,5 kg × 10", "12 rip.", "20 kg · 45 s",
+  /// "Senza peso".
+  func load(_ strings: LiveStrings?) -> String {
+    let comma = strings?.decimalComma ?? true
+    let weight = kg.map { formatKg($0, decimalComma: comma) }
+    if let reps {
+      return weight.map { "\($0) × \(reps)" } ?? "\(reps) \(strings?.reps ?? "rip.")"
+    }
+    if !repsLabel.isEmpty {
+      return weight.map { "\($0) · \(repsLabel)" } ?? repsLabel
+    }
+    return weight ?? (strings?.noWeight ?? "Senza peso")
   }
 }
 
@@ -119,16 +172,29 @@ final class RestActivityController {
     accent: Int
   ) -> RestActivityAttributes.ContentState {
     let step = queue?.steps.first
+    let strings = queue?.strings
+    let format = strings?.progress ?? "%d/%d serie"
+    var labels: [String: String] = [:]
+    if let strings {
+      labels["done"] = strings.done
+      labels["restOver"] = strings.restOver
+      labels["finished"] = strings.finished
+      labels["greatJob"] = strings.greatJob
+      labels["skipRest"] = strings.skipRest
+      labels["less"] = strings.less
+      labels["more"] = strings.more
+    }
     return RestActivityAttributes.ContentState(
-      progress: queue.map { "\($0.done)/\($0.total) serie" } ?? "",
+      progress: queue.map { String(format: format, $0.done, $0.total) } ?? "",
       restStart: restStart,
       restEnd: restEnd,
       finished: finished || (queue?.steps.isEmpty ?? false),
       accent: accent,
       hasStep: step != nil,
       stepName: step?.name ?? "",
-      stepInfo: step?.info ?? "",
-      stepWeight: formatWeight(step?.kg)
+      stepInfo: step?.displayTitle ?? "",
+      stepWeight: step?.load(strings) ?? "",
+      labels: labels.isEmpty ? nil : labels
     )
   }
 
@@ -206,18 +272,34 @@ final class RestActivityController {
     var entry: [String: Any] = ["at": iso.string(from: now)]
     if let kg = step.kg { entry["kg"] = kg }
     if let reps = step.reps { entry["rip"] = reps }
+    if let kind = step.jsonKind { entry["tipo"] = kind }
     var sets = session["sets"] as? [String: Any] ?? [:]
     var list = sets[step.exerciseId] as? [Any] ?? []
     list.append(entry)
     sets[step.exerciseId] = list
     session["sets"] = sets
+    // Il drop successivo si calcola da questo (come AppState.logStep).
+    if step.kindName == "drop", let key = step.nextKey,
+      var next = session["next"] as? [String: Any]
+    {
+      next.removeValue(forKey: key)
+      session["next"] = next
+    }
+    // L'esercizio aperto nell'app diventa quello del passo successivo.
+    session["focus"] = queue.steps.first?.exerciseId ?? step.exerciseId
     session["updatedAt"] = iso.string(from: now)
     saveJSON(session, sessionKey)
 
-    queue.done += 1
+    if step.kindName == "work" { queue.done += 1 }
+    // Drop subito dopo: tre quarti del peso appena usato.
+    if let next = queue.steps.first, next.kindName == "drop",
+      next.exerciseId == step.exerciseId
+    {
+      queue.steps[0].kg = scaledWeight(step.kg, factor: 0.75, step: step.step)
+    }
     saveQueue(queue)
 
-    // Recupero (se c'è una serie dopo questa).
+    // Recupero (se c'è una serie dopo questa e non è in superserie o un drop).
     var restStart: Date?
     var restEnd: Date?
     if let next = queue.steps.first, step.rest > 0 {
@@ -229,11 +311,11 @@ final class RestActivityController {
           "fine": iso.string(from: end),
           "fineMs": Int64(end.timeIntervalSince1970 * 1000),
           "totale": step.rest,
-          "prossimo": next.label,
+          "prossimo": next.displayLabel,
         ],
         restKey
       )
-      await scheduleRestNotification(at: end, label: next.label)
+      await scheduleRestNotification(at: end, label: next.displayLabel, strings: queue.strings)
     } else {
       UserDefaults.standard.removeObject(forKey: restKey)
       UNUserNotificationCenter.current()
@@ -256,14 +338,18 @@ final class RestActivityController {
   }
 
   /// − / + peso della prossima serie; vale anche per le serie successive
-  /// dello stesso esercizio (come nell'app).
+  /// dello stesso esercizio e dello stesso tipo (come nell'app).
   func adjustWeightFromLockScreen(direction: Int) async {
     guard var queue = loadQueue(), let first = queue.steps.first else { return }
     let kg = stepWeight(first.kg, direction: direction, step: first.step)
-    for i in queue.steps.indices where queue.steps[i].exerciseId == first.exerciseId {
+    for i in queue.steps.indices
+    where queue.steps[i].exerciseId == first.exerciseId
+      && queue.steps[i].kindName == first.kindName
+    {
       queue.steps[i].kg = kg
     }
     saveQueue(queue)
+    let load = queue.steps[0].load(queue.strings)
 
     // Nell'app: valori scelti per le prossime serie (WorkoutSession.next).
     if var session = loadJSON(sessionKey) {
@@ -271,7 +357,7 @@ final class RestActivityController {
       if let kg { values["kg"] = kg }
       if let reps = first.reps { values["rip"] = reps }
       var next = session["next"] as? [String: Any] ?? [:]
-      next[first.exerciseId] = values
+      next[first.nextKey ?? first.exerciseId] = values
       session["next"] = next
       session["updatedAt"] = iso.string(from: Date())
       saveJSON(session, sessionKey)
@@ -280,7 +366,7 @@ final class RestActivityController {
     if #available(iOS 16.2, *) {
       for activity in Activity<RestActivityAttributes>.activities {
         var state = activity.content.state
-        state.stepWeight = formatWeight(kg)
+        state.stepWeight = load
         await activity.update(ActivityContent(state: state, staleDate: state.restEnd))
       }
     }
@@ -330,10 +416,17 @@ final class RestActivityController {
 
   /// Stessi testi di RestNotifications in Flutter. Riconosciuta da
   /// AppDelegate per farla suonare anche con l'app aperta.
-  private func scheduleRestNotification(at date: Date, label: String) async {
+  private func scheduleRestNotification(
+    at date: Date,
+    label: String,
+    strings: LiveStrings?
+  ) async {
     let content = UNMutableNotificationContent()
-    content.title = "Recupero finito 💪"
-    content.body = label.isEmpty ? "Vai con la prossima serie!" : "Ora: \(label)"
+    content.title = strings?.notificationTitle ?? "Recupero finito 💪"
+    let body = (strings?.notificationBody ?? "Ora: %@")
+      .replacingOccurrences(of: "%@", with: label)
+    content.body = label.isEmpty
+      ? (strings?.notificationGeneric ?? "Vai con la prossima serie!") : body
     content.sound = .default
     content.userInfo = [Self.restNotificationMarker: true]
     let center = UNUserNotificationCenter.current()
@@ -425,12 +518,21 @@ func stepWeight(_ kg: Double?, direction: Int, step: Double?) -> Double? {
   return next < s / 2 ? nil : round2(next)
 }
 
-/// "62,5 kg", "60 kg", "Senza peso".
-func formatWeight(_ kg: Double?) -> String {
-  guard let kg else { return "Senza peso" }
+/// "62,5 kg" (o "62.5 kg" in inglese), "60 kg".
+func formatKg(_ kg: Double, decimalComma: Bool = true) -> String {
   let rounded = (kg * 100).rounded() / 100
   if rounded == rounded.rounded() { return "\(Int(rounded)) kg" }
   var text = String(format: "%.2f", rounded)
   while text.hasSuffix("0") { text.removeLast() }
-  return text.replacingOccurrences(of: ".", with: ",") + " kg"
+  return (decimalComma ? text.replacingOccurrences(of: ".", with: ",") : text) + " kg"
+}
+
+/// Come scaledWeight in Flutter: percentuale del peso arrotondata per
+/// difetto all'incremento (nil sotto mezzo incremento).
+func scaledWeight(_ kg: Double?, factor: Double, step: Double?) -> Double? {
+  guard let kg else { return nil }
+  let target = kg * factor
+  let s = step ?? (target < 10 ? 0.5 : (target < 25 ? 1 : 2.5))
+  let v = (target / s + 1e-9).rounded(.down) * s
+  return v < s / 2 ? nil : (v * 100).rounded() / 100
 }

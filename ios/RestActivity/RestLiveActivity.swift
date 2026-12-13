@@ -1,9 +1,13 @@
 // Estensione: aspetto della Live Activity su schermata di blocco e
 // Dynamic Island.
 //
-// Due modalità:
-// - serie: esercizio, "Serie 3 di 4 · 10 rip.", − peso + e "Fatta";
-// - recupero: conto alla rovescia, barra, +15s e Salta, e cosa viene dopo.
+// Un'unica disposizione, valida sempre:
+//   1. esercizio e "Serie 3 di 4";
+//   2. solo durante il recupero: conto alla rovescia, barra, +15s, salta;
+//   3. sempre: − carico + e "Fatta".
+// I comandi della serie restano visibili anche durante il recupero: a schermo
+// spento iOS può ritardare il ridisegno a fine recupero (resterebbe "0:00"),
+// e così "Fatta" è comunque a portata di dito.
 
 import ActivityKit
 import AppIntents
@@ -47,7 +51,7 @@ struct RestLiveActivity: Widget {
             .lineLimit(1)
         }
         DynamicIslandExpandedRegion(.bottom) {
-          ActivityBody(info: info, compact: true)
+          ActivityBody(info: info)
             .padding(.horizontal, 6)
         }
       } compactLeading: {
@@ -76,44 +80,39 @@ struct RestLiveActivity: Widget {
 
 /// Testi e stato calcolati una volta per tutte le viste.
 private struct Info {
-  enum Mode { case set, rest, finished }
-
-  let mode: Mode
+  let finished: Bool
   let title: String
-  let subtitle: String
+  let setLabel: String
+  let load: String
   let symbol: String
   let progress: String
   let accent: Color
+  /// Recupero in corso (nil se non c'è o se iOS l'ha già segnato finito).
   let restRange: ClosedRange<Date>?
-  let weight: String
-  let hasStep: Bool
+  /// iOS ha ridisegnato dopo la fine del recupero.
+  let restOver: Bool
+  let state: RestActivityAttributes.ContentState
 
   init(context: ActivityViewContext<RestActivityAttributes>) {
     let state = context.state
+    self.state = state
     accent = Color(argb: state.accent)
     progress = state.progress
-    weight = state.stepWeight
-    hasStep = state.hasStep
-    // Dopo la fine del recupero l'attività diventa "stale" (vedi staleDate)
-    // e si torna a mostrare la serie da fare.
-    let resting = state.restRange != nil && !context.isStale
-    restRange = resting ? state.restRange : nil
-    if state.finished || !state.hasStep {
-      mode = .finished
-      title = state.finished ? "Allenamento completato" : context.attributes.dayName
-      subtitle = state.finished ? context.attributes.dayName : ""
+    load = state.stepWeight
+    setLabel = state.stepInfo
+    finished = state.finished || !state.hasStep
+    // Dopo la fine del recupero l'attività diventa "stale" (vedi staleDate),
+    // quando e se iOS la ridisegna.
+    let hasRest = state.restRange != nil
+    restRange = hasRest && !context.isStale ? state.restRange : nil
+    restOver = hasRest && context.isStale
+    if finished {
+      title = state.finished
+        ? state.label("finished", "Allenamento completato") : context.attributes.dayName
       symbol = state.finished ? "trophy.fill" : "dumbbell.fill"
-    } else if resting {
-      mode = .rest
-      title = "Recupero"
-      subtitle = "Poi: \(state.stepName) · \(state.stepInfo) · \(state.stepWeight)"
-      symbol = "timer"
     } else {
-      mode = .set
       title = state.stepName
-      let restOver = state.restRange != nil
-      subtitle = (restOver ? "Recupero finito · " : "") + state.stepInfo
-      symbol = restOver ? "bolt.fill" : "dumbbell.fill"
+      symbol = restRange != nil ? "timer" : (restOver ? "bolt.fill" : "dumbbell.fill")
     }
   }
 }
@@ -122,7 +121,7 @@ private struct LockScreenView: View {
   let info: Info
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
         Image(systemName: info.symbol)
           .font(.subheadline.weight(.bold))
@@ -132,99 +131,76 @@ private struct LockScreenView: View {
           .foregroundStyle(.white)
           .lineLimit(1)
         Spacer(minLength: 8)
-        Text(info.progress)
+        Text(info.finished ? info.progress : info.setLabel)
           .font(.subheadline.weight(.semibold))
           .foregroundStyle(.white.opacity(0.7))
+          .lineLimit(1)
       }
-      ActivityBody(info: info, compact: false)
+      ActivityBody(info: info)
     }
-    .padding(16)
+    .padding(.horizontal, 16)
+    .padding(.vertical, 14)
   }
 }
 
 /// Contenuto principale, uguale su schermata di blocco e Dynamic Island.
 private struct ActivityBody: View {
   let info: Info
-  let compact: Bool
 
   var body: some View {
-    VStack(alignment: .leading, spacing: compact ? 6 : 10) {
-      switch info.mode {
-      case .rest:
+    VStack(alignment: .leading, spacing: 8) {
+      if info.finished {
+        Text(info.state.label("greatJob", "Ottimo lavoro!"))
+          .font(.subheadline.weight(.medium))
+          .foregroundStyle(.white.opacity(0.85))
+      } else {
         if let range = info.restRange {
-          HStack(alignment: .center, spacing: 12) {
-            Text(timerInterval: range, countsDown: true)
-              .font(.system(size: compact ? 38 : 46, weight: .bold, design: .rounded))
-              .monospacedDigit()
-              .foregroundStyle(.white)
-              .lineLimit(1)
-            Spacer(minLength: 8)
-            RestButtons(accent: info.accent)
-          }
-          ProgressView(timerInterval: range, countsDown: true) {
-            EmptyView()
-          } currentValueLabel: {
-            EmptyView()
-          }
-          .tint(info.accent)
+          RestRow(range: range, accent: info.accent, state: info.state)
+        } else if info.restOver {
+          Label(info.state.label("restOver", "Recupero finito, vai!"), systemImage: "bolt.fill")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(info.accent)
         }
-        subtitle
-      case .set:
-        subtitle
-        SetControls(weight: info.weight, accent: info.accent)
-      case .finished:
-        subtitle
+        SetControls(load: info.load, state: info.state)
       }
-    }
-  }
-
-  @ViewBuilder private var subtitle: some View {
-    if !info.subtitle.isEmpty {
-      Text(info.subtitle)
-        .font(.subheadline.weight(.medium))
-        .foregroundStyle(.white.opacity(0.85))
-        .lineLimit(1)
     }
   }
 }
 
-/// − peso +  e  "Fatta" (da iOS 17; prima solo il peso).
-private struct SetControls: View {
-  let weight: String
+/// Conto alla rovescia compatto con barra, +15s e salta.
+private struct RestRow: View {
+  let range: ClosedRange<Date>
   let accent: Color
+  let state: RestActivityAttributes.ContentState
 
   var body: some View {
-    HStack(spacing: 10) {
-      if #available(iOS 17.0, *) {
-        Button(intent: AdjustWeightIntent(direction: -1)) {
-          Image(systemName: "minus")
-            .font(.body.weight(.bold))
-            .frame(width: 40, height: 40)
-            .background(.white.opacity(0.16), in: Circle())
-        }
-      }
-      Text(weight)
-        .font(.system(size: 22, weight: .bold, design: .rounded))
+    HStack(alignment: .center, spacing: 10) {
+      Text(timerInterval: range, countsDown: true)
+        .font(.system(size: 34, weight: .bold, design: .rounded))
         .monospacedDigit()
         .foregroundStyle(.white)
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .frame(minWidth: 86)
+        .frame(minWidth: 84, alignment: .leading)
+      ProgressView(timerInterval: range, countsDown: true) {
+        EmptyView()
+      } currentValueLabel: {
+        EmptyView()
+      }
+      .tint(accent)
       if #available(iOS 17.0, *) {
-        Button(intent: AdjustWeightIntent(direction: 1)) {
-          Image(systemName: "plus")
-            .font(.body.weight(.bold))
-            .frame(width: 40, height: 40)
+        Button(intent: AddRestTimeIntent()) {
+          Text("+15s")
+            .font(.subheadline.weight(.bold))
+            .frame(minWidth: 50, minHeight: 36)
+            .background(.white.opacity(0.16), in: Capsule())
+        }
+        Button(intent: SkipRestIntent()) {
+          Image(systemName: "forward.end.fill")
+            .font(.subheadline.weight(.bold))
+            .frame(width: 36, height: 36)
             .background(.white.opacity(0.16), in: Circle())
         }
-        Spacer(minLength: 6)
-        Button(intent: CompleteSetIntent()) {
-          Label("Fatta", systemImage: "checkmark")
-            .font(.body.weight(.bold))
-            .padding(.horizontal, 16)
-            .frame(minHeight: 44)
-            .background(doneGreen, in: Capsule())
-        }
+        .accessibilityLabel(state.label("skipRest", "Salta il recupero"))
       }
     }
     .buttonStyle(.plain)
@@ -232,30 +208,49 @@ private struct SetControls: View {
   }
 }
 
-/// +15s e Salta (da iOS 17).
-private struct RestButtons: View {
-  let accent: Color
+/// − carico +  e  "Fatta" (pulsanti da iOS 17; prima solo il carico).
+private struct SetControls: View {
+  let load: String
+  let state: RestActivityAttributes.ContentState
 
   var body: some View {
-    if #available(iOS 17.0, *) {
-      HStack(spacing: 8) {
-        Button(intent: AddRestTimeIntent()) {
-          Text("+15s")
-            .font(.subheadline.weight(.bold))
-            .frame(minWidth: 52, minHeight: 40)
-            .background(.white.opacity(0.16), in: Capsule())
+    HStack(spacing: 8) {
+      if #available(iOS 17.0, *) {
+        Button(intent: AdjustWeightIntent(direction: -1)) {
+          Image(systemName: "minus")
+            .font(.body.weight(.bold))
+            .frame(width: 40, height: 40)
+            .background(.white.opacity(0.16), in: Circle())
         }
-        Button(intent: SkipRestIntent()) {
-          Label("Salta", systemImage: "forward.end.fill")
-            .font(.subheadline.weight(.bold))
-            .padding(.horizontal, 12)
-            .frame(minHeight: 40)
-            .background(accent, in: Capsule())
+        .accessibilityLabel(state.label("less", "Meno peso"))
+      }
+      Text(load)
+        .font(.system(size: 20, weight: .bold, design: .rounded))
+        .monospacedDigit()
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .frame(minWidth: 70)
+      if #available(iOS 17.0, *) {
+        Button(intent: AdjustWeightIntent(direction: 1)) {
+          Image(systemName: "plus")
+            .font(.body.weight(.bold))
+            .frame(width: 40, height: 40)
+            .background(.white.opacity(0.16), in: Circle())
+        }
+        .accessibilityLabel(state.label("more", "Più peso"))
+        Spacer(minLength: 4)
+        Button(intent: CompleteSetIntent()) {
+          Label(state.label("done", "Fatta"), systemImage: "checkmark")
+            .font(.body.weight(.bold))
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(doneGreen, in: Capsule())
         }
       }
-      .buttonStyle(.plain)
-      .foregroundStyle(.white)
     }
+    .buttonStyle(.plain)
+    .foregroundStyle(.white)
   }
 }
 

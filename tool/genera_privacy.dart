@@ -28,8 +28,51 @@ String _rich(String text) => splitBold(text)
     );
 
 void main() {
+  for (final lang in ['it', 'en']) {
+    final it = lang == 'it';
+    final policy = privacyPolicyFor(lang);
+    final privacyFile = it ? 'privacy.html' : 'privacy-en.html';
+    final supportFile = it ? 'supporto.html' : 'support.html';
+    File('web/$privacyFile').writeAsStringSync(
+      _page(
+        lang: lang,
+        title: 'Privacy · $kAppName',
+        description: it
+            ? "Informativa sulla privacy dell'app $kAppName."
+            : 'Privacy policy of the $kAppName app.',
+        heading: policy.title,
+        intro:
+            '<p class="updated">${_esc(policy.lastUpdateLabel)}: ${_esc(policy.lastUpdate)}</p>\n    <p class="summary">${_rich(policy.summary)}</p>',
+        body: _policyBody(policy),
+      ),
+    );
+    File('web/$supportFile').writeAsStringSync(
+      _page(
+        lang: lang,
+        title: '${it ? 'Supporto' : 'Support'} · $kAppName',
+        description: it
+            ? 'Assistenza e domande frequenti su $kAppName.'
+            : 'Help and frequently asked questions about $kAppName.',
+        heading: it ? 'Supporto' : 'Support',
+        intro: it
+            ? '<p class="summary">Hai un problema o un suggerimento? Scrivi a ${_rich(kContactEmail)}: rispondo personalmente.</p>'
+            : '<p class="summary">Having a problem or a suggestion? Write to ${_rich(kContactEmail)}: I answer personally.</p>',
+        body: _supportBody(it ? _faqIt : _faqEn),
+      ),
+    );
+    stdout.writeln('Scritti web/$privacyFile e web/$supportFile');
+  }
+  if (kContactEmail.contains('example.com')) {
+    stderr.writeln(
+      'ATTENZIONE: kContactEmail è ancora un segnaposto. Impostalo in '
+      'lib/legal/privacy_policy.dart prima di pubblicare.',
+    );
+  }
+}
+
+String _policyBody(PrivacyPolicy policy) {
   final body = StringBuffer();
-  for (final section in kPrivacyPolicy) {
+  for (final section in policy.sections) {
     body.writeln('    <h2>${_esc(section.title)}</h2>');
     var inList = false;
     for (final p in section.paragraphs) {
@@ -45,37 +88,11 @@ void main() {
     }
     if (inList) body.writeln('    </ul>');
   }
-
-  File('web/privacy.html').writeAsStringSync(
-    _page(
-      title: 'Privacy · $kAppName',
-      description: "Informativa sulla privacy dell'app $kAppName.",
-      heading: kPrivacyTitle,
-      intro:
-          '<p class="updated">Ultimo aggiornamento: ${_esc(kPrivacyLastUpdate)}</p>\n    <p class="summary">${_rich(kPrivacySummary)}</p>',
-      body: body.toString().trimRight(),
-    ),
-  );
-  File('web/supporto.html').writeAsStringSync(
-    _page(
-      title: 'Supporto · $kAppName',
-      description: 'Assistenza e domande frequenti su $kAppName.',
-      heading: 'Supporto',
-      intro:
-          '<p class="summary">Hai un problema o un suggerimento? Scrivi a ${_rich(kContactEmail)}: rispondo personalmente.</p>',
-      body: _supportBody(),
-    ),
-  );
-  stdout.writeln('Scritti web/privacy.html e web/supporto.html');
-  if (kContactEmail.contains('example.com')) {
-    stderr.writeln(
-      'ATTENZIONE: kContactEmail è ancora un segnaposto. Impostalo in '
-      'lib/legal/privacy_policy.dart prima di pubblicare.',
-    );
-  }
+  return body.toString().trimRight();
 }
 
 String _page({
+  required String lang,
   required String title,
   required String description,
   required String heading,
@@ -83,7 +100,7 @@ String _page({
   required String body,
 }) =>
     '''<!DOCTYPE html>
-<html lang="it">
+<html lang="$lang">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -128,13 +145,13 @@ String _page({
     </header>
     $intro
 $body
-    <footer>© ${_esc(kOwnerName)} · ${_esc(kAppName)} · <a href="privacy.html">Privacy</a> · <a href="supporto.html">Supporto</a></footer>
+    <footer>© ${_esc(kOwnerName)} · ${_esc(kAppName)} · ${lang == 'it' ? '<a href="privacy.html">Privacy</a> · <a href="supporto.html">Supporto</a> · <a href="privacy-en.html">English</a>' : '<a href="privacy-en.html">Privacy</a> · <a href="support.html">Support</a> · <a href="privacy.html">Italiano</a>'}</footer>
   </main>
 </body>
 </html>
 ''';
 
-const _faq = <(String, String)>[
+const _faqIt = <(String, String)>[
   (
     'Come passo una scheda dal PC al telefono?',
     'Sul PC, nella versione web: menu ⋮ → **Esporta scheda (file)**. Manda il file all\'iPhone (AirDrop, iCloud Drive, Mail…), poi nell\'app: menu ⋮ → **Importa da file**. Se la scheda c\'è già puoi sostituirla o tenerle entrambe.',
@@ -159,8 +176,55 @@ const _faq = <(String, String)>[
     'I miei allenamenti più vecchi sono spariti?',
     'No: con la versione gratuita storico e grafici mostrano gli ultimi 30 giorni, ma tutti gli allenamenti restano salvati. Con Pro li rivedi tutti.',
   ),
+  (
+    'Come passo la scheda a un cliente (o dal PC al telefono) con un QR?',
+    'Menu ⋮ → **Condividi con QR**. Chi riceve la scheda inquadra il codice con la fotocamera dell\'iPhone e tocca il link: la scheda si apre nell\'app. Funziona anche dallo schermo del PC.',
+  ),
+  (
+    'Posso fotografare la scheda di carta della palestra?',
+    'Sì: **Fotografa la scheda di carta** (all\'inizio) o menu ⋮ → **Importa da foto**. Il testo viene letto sul telefono, poi controlli esercizi, serie e ripetizioni prima di salvare. La prima scheda da foto è gratis, poi fa parte di Pro.',
+  ),
+  (
+    'Come salvo gli allenamenti in Apple Salute?',
+    'Impostazioni dell\'app → **Salva gli allenamenti in Salute**. Ogni allenamento concluso compare in Salute e in Fitness con durata e orario.',
+  ),
 ];
 
-String _supportBody() => [
-  for (final (q, a) in _faq) '    <h2>${_esc(q)}</h2>\n    <p>${_rich(a)}</p>',
+const _faqEn = <(String, String)>[
+  (
+    'How do I move a plan from my PC to my phone?',
+    'On the PC, in the web version: ⋮ menu → **Export plan (file)**. Send the file to the iPhone (AirDrop, iCloud Drive, Mail…), then in the app: ⋮ menu → **Import from file**. If the plan is already there you can replace it or keep both. Or use **Share with QR code** and scan the code from the screen with the iPhone camera.',
+  ),
+  (
+    'I am switching phones: how do I keep my data?',
+    'Data stays only on the device. Use the phone\'s iCloud Backup or, with Pro, **Full backup** (app Settings) and import the file on the new phone with **Import from file**: restoring adds what is missing and deletes nothing.',
+  ),
+  (
+    'I bought Pro: how do I get it on another iPhone?',
+    'In the app: Settings → **Restore purchases**, with the same Apple ID used to buy it. Pro is a one-time payment, no subscription.',
+  ),
+  (
+    "I don't hear the end of the rest timer on the lock screen.",
+    'Check in iOS Settings → Notifications → $kAppName that notifications are allowed, and that a Focus mode is not silencing them.',
+  ),
+  (
+    "I don't see the rest timer on the lock screen.",
+    'Check in iOS Settings → $kAppName that **Live Activities** is on. The +15s and Skip buttons need iOS 17 or later.',
+  ),
+  (
+    'Did my older workouts disappear?',
+    'No: in the free version history and charts show the last 30 days, but all workouts stay saved. With Pro you see them all.',
+  ),
+  (
+    'Can I take a photo of my paper gym plan?',
+    'Yes: **Scan a paper plan** (at the start) or ⋮ menu → **Import from photo**. Text is read on the phone, then you check exercises, sets and reps before saving. The first plan from a photo is free, then it is part of Pro.',
+  ),
+  (
+    'How do I save workouts to Apple Health?',
+    'App Settings → **Save workouts to Health**. Every finished workout appears in Health and Fitness with its duration and time.',
+  ),
+];
+
+String _supportBody(List<(String, String)> faq) => [
+  for (final (q, a) in faq) '    <h2>${_esc(q)}</h2>\n    <p>${_rich(a)}</p>',
 ].join('\n');

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../l10n/strings.dart';
 import '../models/models.dart';
 
 /// Formato del file di scambio di una scheda (.json), es. per passarla dal
@@ -25,42 +26,49 @@ class PlanFile {
     try {
       root = jsonDecode(content);
     } on FormatException {
-      throw const FormatException('Il file non è una scheda valida.');
+      throw FormatException(S.current.invalidPlanFile);
     }
     if (root is! Map || root['formato'] != format) {
-      throw const FormatException(
-        'Il file non è una scheda di Scheda Palestra.',
-      );
+      throw FormatException(S.current.notAPlanFile);
     }
     final v = root['versione'];
     if (v is! int || v > version) {
-      throw const FormatException(
-        'Questa scheda è stata creata con una versione più recente '
-        "dell'app. Aggiorna l'app e riprova.",
-      );
+      throw FormatException(S.current.planFromNewerApp);
     }
     final scheda = root['scheda'];
     if (scheda is! Map) {
-      throw const FormatException('Il file non contiene una scheda.');
+      throw FormatException(S.current.noPlanInFile);
     }
     try {
       return WorkoutPlan.fromJson(
         scheda.map((k, v) => MapEntry(k.toString(), v)),
       );
     } on FormatException catch (e) {
-      throw FormatException('Scheda non valida: ${e.message}.');
+      throw FormatException(S.current.invalidPlanReason(e.message));
     } on TypeError {
-      throw const FormatException('Scheda non valida o danneggiata.');
+      throw FormatException(S.current.damagedPlan);
     }
   }
 
   /// Nome file leggibile, es. "Forza 2026" → "scheda-forza-2026.json".
   static String fileNameFor(WorkoutPlan plan) {
     const accents = {
-      'à': 'a', 'á': 'a', 'è': 'e', 'é': 'e', 'ì': 'i', 'í': 'i',
-      'ò': 'o', 'ó': 'o', 'ù': 'u', 'ú': 'u',
+      'à': 'a',
+      'á': 'a',
+      'è': 'e',
+      'é': 'e',
+      'ì': 'i',
+      'í': 'i',
+      'ò': 'o',
+      'ó': 'o',
+      'ù': 'u',
+      'ú': 'u',
     };
-    var slug = plan.name.toLowerCase().split('').map((c) => accents[c] ?? c).join();
+    var slug = plan.name
+        .toLowerCase()
+        .split('')
+        .map((c) => accents[c] ?? c)
+        .join();
     slug = slug
         .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');

@@ -7,4 +7,4 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dart run tool/genera_privacy.dart
 flutter build web --release --no-web-resources-cdn
-echo "Pronta in build/web (privacy: build/web/privacy.html, supporto: build/web/supporto.html)."
+echo "Pronta in build/web (privacy: privacy.html e privacy-en.html, supporto: supporto.html e support.html)."

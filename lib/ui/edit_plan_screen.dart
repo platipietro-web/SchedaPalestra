@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
+import '../l10n/strings.dart';
 import '../models/models.dart';
 import 'common.dart';
 import 'edit_day_screen.dart';
@@ -21,15 +22,15 @@ class EditPlanScreen extends StatelessWidget {
         if (plan == null) {
           return Scaffold(
             appBar: AppBar(),
-            body: const Center(child: Text('Scheda non trovata.')),
+            body: Center(child: Text(S.of(context).planNotFound)),
           );
         }
         return Scaffold(
-          appBar: AppBar(title: const Text('Modifica scheda')),
+          appBar: AppBar(title: Text(S.of(context).editPlan)),
           floatingActionButton: FloatingActionButton.extended(
             onPressed: () => _addDay(context, plan),
             icon: const Icon(Icons.add),
-            label: const Text('Aggiungi giorno'),
+            label: Text(S.of(context).addDay),
           ),
           body: ResponsiveBody(
             child: ReorderableListView.builder(
@@ -61,10 +62,10 @@ class EditPlanScreen extends StatelessWidget {
     final state = AppScope.of(context).state;
     final name = await showTextDialog(
       context,
-      title: 'Nuovo giorno',
-      initial: 'Giorno ${nextDayLetter(plan)}',
-      hint: 'es. A – Petto e tricipiti',
-      confirm: 'Aggiungi',
+      title: S.of(context).newDay,
+      initial: S.of(context).dayDefaultName(nextDayLetter(plan)),
+      hint: S.of(context).newDayHint,
+      confirm: S.of(context).add,
     );
     if (name == null || !context.mounted) return;
     final current = state.planById(plan.id)!;
@@ -97,7 +98,7 @@ class _PlanHeader extends StatelessWidget {
             child: ListTile(
               contentPadding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
               title: Text(
-                'Nome scheda',
+                S.of(context).planName,
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -107,7 +108,7 @@ class _PlanHeader extends StatelessWidget {
               onTap: () async {
                 final name = await showTextDialog(
                   context,
-                  title: 'Rinomina scheda',
+                  title: S.of(context).renamePlan,
                   initial: plan.name,
                 );
                 if (name != null) {
@@ -117,12 +118,12 @@ class _PlanHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          Text('Giorni', style: theme.textTheme.titleMedium),
+          Text(S.of(context).days, style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
           IconText(
             plan.days.isEmpty
-                ? 'Aggiungi i giorni della tua scheda, es. A, B e C.'
-                : 'Tocca un giorno per i suoi esercizi. Trascina {drag} per riordinare.',
+                ? S.of(context).addDaysHint
+                : S.of(context).daysHint,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -157,13 +158,16 @@ class _DayTile extends StatelessWidget {
         leading: CircleAvatar(
           backgroundColor: scheme.primaryContainer,
           foregroundColor: scheme.onPrimaryContainer,
-          child: Text(initial, style: const TextStyle(fontWeight: FontWeight.w800)),
+          child: Text(
+            initial,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
         ),
         title: Text(day.name, style: theme.textTheme.titleMedium),
         subtitle: Text(
           n == 0
-              ? 'Nessun esercizio'
-              : '${n == 1 ? '1 esercizio' : '$n esercizi'} · ${day.totalSets} serie',
+              ? S.of(context).noExercises
+              : '${S.of(context).exercisesCount(n)} · ${S.of(context).sets(day.totalSets)}',
         ),
         onTap: () => Navigator.push(
           context,
@@ -175,67 +179,80 @@ class _DayTile extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             PopupMenuButton<String>(
-              tooltip: 'Opzioni giorno',
+              tooltip: S.of(context).dayOptions,
               onSelected: (v) async {
                 final current = state.planById(plan.id)!;
                 switch (v) {
                   case 'rename':
                     final name = await showTextDialog(
                       context,
-                      title: 'Rinomina giorno',
+                      title: S.of(context).renameDay,
                       initial: day.name,
                     );
                     if (name == null) return;
-                    state.savePlan(current.copyWith(days: [
-                      for (final d in state.planById(plan.id)!.days)
-                        d.id == day.id ? d.copyWith(name: name) : d,
-                    ]));
+                    state.savePlan(
+                      current.copyWith(
+                        days: [
+                          for (final d in state.planById(plan.id)!.days)
+                            d.id == day.id ? d.copyWith(name: name) : d,
+                        ],
+                      ),
+                    );
                   case 'duplicate':
                     final copy = day.copyWith(
                       id: newId(),
-                      name: '${day.name} (copia)',
+                      name: S.of(context).copyName(day.name),
                       exercises: [
                         for (final e in day.exercises) e.copyWith(id: newId()),
                       ],
                     );
                     final days = [...current.days]
-                      ..insert(current.days.indexWhere((d) => d.id == day.id) + 1, copy);
+                      ..insert(
+                        current.days.indexWhere((d) => d.id == day.id) + 1,
+                        copy,
+                      );
                     state.savePlan(current.copyWith(days: days));
                   case 'delete':
                     final ok = await showConfirmDialog(
                       context,
-                      title: 'Eliminare "${day.name}"?',
+                      title: S.of(context).deleteQuestion(day.name),
                       message: n == 0
-                          ? 'Il giorno verrà eliminato.'
-                          : 'Verranno eliminati anche i suoi $n esercizi.',
+                          ? S.of(context).deleteDayMessage
+                          : S.of(context).deleteDayWithExercises(n),
                     );
                     if (!ok) return;
-                    state.savePlan(state.planById(plan.id)!.copyWith(days: [
-                      for (final d in state.planById(plan.id)!.days)
-                        if (d.id != day.id) d,
-                    ]));
+                    state.savePlan(
+                      state
+                          .planById(plan.id)!
+                          .copyWith(
+                            days: [
+                              for (final d in state.planById(plan.id)!.days)
+                                if (d.id != day.id) d,
+                            ],
+                          ),
+                    );
                 }
               },
-              itemBuilder: (_) => const [
+              itemBuilder: (_) => [
                 PopupMenuItem(
                   value: 'rename',
                   child: ListTile(
-                    leading: Icon(Icons.edit_outlined),
-                    title: Text('Rinomina'),
+                    leading: const Icon(Icons.edit_outlined),
+                    title: Text(S.of(context).rename),
                   ),
                 ),
                 PopupMenuItem(
                   value: 'duplicate',
                   child: ListTile(
-                    leading: Icon(Icons.copy_outlined),
-                    title: Text('Duplica'),
+                    leading: const Icon(Icons.copy_outlined),
+                    title: Text(S.of(context).duplicate),
                   ),
                 ),
                 PopupMenuItem(
                   value: 'delete',
                   child: ListTile(
-                    leading: Icon(Icons.delete_outline),
-                    title: Text('Elimina'),
+                    leading: const Icon(Icons.delete_outline),
+                    title: Text(S.of(context).delete),
                   ),
                 ),
               ],

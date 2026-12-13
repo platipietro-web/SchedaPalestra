@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/strings.dart';
 import '../../models/models.dart';
 import '../theme.dart';
 
@@ -9,13 +10,24 @@ String shortSet(SetValues v) {
   final r = v.reps;
   if (w != null && r != null) return '$w×$r';
   if (w != null) return '$w kg';
-  if (r != null) return '$r rip.';
-  return 'fatta';
+  if (r != null) return '$r ${S.current.repsUnit}';
+  return '✓';
 }
+
+/// Come [shortSet], con il tipo per riscaldamento e drop: "R 30×10".
+String shortSetLog(SetLog s) => switch (s.kind) {
+  SetKind.work => shortSet(s.values),
+  SetKind.warmup => '${S.current.warmupPrefix} ${shortSet(s.values)}',
+  SetKind.drop => '${S.current.dropPrefix} ${shortSet(s.values)}',
+};
 
 /// Serie come piccole etichette che vanno a capo intere: 60×10 62,5×10 ...
 class SetChips extends StatelessWidget {
-  const SetChips({super.key, required this.sets, this.style = SetChipsStyle.done});
+  const SetChips({
+    super.key,
+    required this.sets,
+    this.style = SetChipsStyle.done,
+  });
 
   final List<SetLog> sets;
   final SetChipsStyle style;
@@ -43,17 +55,21 @@ class SetChips extends StatelessWidget {
         runSpacing: 6,
         children: [
           for (final s in sets)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                shortSet(s.values),
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: fg,
-                  fontWeight: FontWeight.w700,
+            Opacity(
+              // Riscaldamento e drop più tenui: non contano per i record.
+              opacity: s.isWork ? 1 : 0.65,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  shortSetLog(s),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: fg,
+                    fontWeight: s.isWork ? FontWeight.w700 : FontWeight.w500,
+                  ),
                 ),
               ),
             ),

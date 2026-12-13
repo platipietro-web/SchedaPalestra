@@ -21,10 +21,18 @@ struct RestActivityAttributes: ActivityAttributes {
     var hasStep: Bool
     /// "Panca piana".
     var stepName: String
-    /// "Serie 3 di 4 · 10 rip.".
+    /// "Serie 3 di 4".
     var stepInfo: String
-    /// "62,5 kg" o "Senza peso".
+    /// Carico della serie: "62,5 kg × 10", "12 rip.", "Senza peso".
     var stepWeight: String
+    /// Testi nella lingua dell'app ("done", "restOver", "finished",
+    /// "greatJob", "skipRest", "less", "more"). Facoltativo: le attività
+    /// avviate dalle versioni precedenti non ce l'hanno.
+    var labels: [String: String]? = nil
+
+    func label(_ key: String, _ fallback: String) -> String {
+      labels?[key] ?? fallback
+    }
 
     var restRange: ClosedRange<Date>? {
       guard let start = restStart, let end = restEnd, end > start else { return nil }

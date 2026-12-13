@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
 import '../data/backup_file.dart';
+import '../l10n/strings.dart';
 import 'pro_screen.dart';
 import '../models/models.dart';
 
@@ -34,10 +35,7 @@ class IconText extends StatelessWidget {
   final TextStyle? style;
   final TextAlign? textAlign;
 
-  static const _icons = {
-    'menu': (Icons.more_vert, 'tre puntini'),
-    'drag': (Icons.drag_handle, 'maniglia'),
-  };
+  static const _icons = {'menu': Icons.more_vert, 'drag': Icons.drag_handle};
 
   @override
   Widget build(BuildContext context) {
@@ -47,22 +45,30 @@ class IconText extends StatelessWidget {
     for (final m in RegExp(r'\{(\w+)\}').allMatches(text)) {
       final icon = _icons[m.group(1)];
       if (icon == null) continue;
-      if (m.start > last) spans.add(TextSpan(text: text.substring(last, m.start)));
+      if (m.start > last) {
+        spans.add(TextSpan(text: text.substring(last, m.start)));
+      }
       spans.add(
         WidgetSpan(
           alignment: PlaceholderAlignment.middle,
           child: Icon(
-            icon.$1,
+            icon,
             size: (effective.fontSize ?? 14) * 1.3,
             color: effective.color,
-            semanticLabel: icon.$2,
+            semanticLabel: m.group(1) == 'menu'
+                ? S.of(context).menuIconLabel
+                : S.of(context).dragIconLabel,
           ),
         ),
       );
       last = m.end;
     }
     if (last < text.length) spans.add(TextSpan(text: text.substring(last)));
-    return Text.rich(TextSpan(children: spans), style: style, textAlign: textAlign);
+    return Text.rich(
+      TextSpan(children: spans),
+      style: style,
+      textAlign: textAlign,
+    );
   }
 }
 
@@ -71,18 +77,19 @@ Future<String?> showTextDialog(
   BuildContext context, {
   required String title,
   String initial = '',
-  String label = 'Nome',
+  String? label,
   String hint = '',
-  String confirm = 'Salva',
+  String? confirm,
 }) {
+  final t = S.of(context);
   return showDialog<String>(
     context: context,
     builder: (context) => _TextDialog(
       title: title,
       initial: initial,
-      label: label,
+      label: label ?? t.name,
       hint: hint,
-      confirm: confirm,
+      confirm: confirm ?? t.save,
     ),
   );
 }
@@ -133,7 +140,7 @@ class _TextDialogState extends State<_TextDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Annulla'),
+          child: Text(S.of(context).cancel),
         ),
         ListenableBuilder(
           listenable: _controller,
@@ -151,9 +158,10 @@ Future<bool> showConfirmDialog(
   BuildContext context, {
   required String title,
   required String message,
-  String confirm = 'Elimina',
+  String? confirm,
   bool destructive = true,
 }) async {
+  final t = S.of(context);
   final result = await showDialog<bool>(
     context: context,
     builder: (context) {
@@ -164,7 +172,7 @@ Future<bool> showConfirmDialog(
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annulla'),
+            child: Text(t.cancel),
           ),
           FilledButton(
             style: destructive
@@ -174,7 +182,7 @@ Future<bool> showConfirmDialog(
                   )
                 : null,
             onPressed: () => Navigator.pop(context, true),
-            child: Text(confirm),
+            child: Text(confirm ?? t.delete),
           ),
         ],
       );
@@ -202,7 +210,7 @@ Future<void> exportPlanFlow(BuildContext context, WorkoutPlan plan) async {
   try {
     await scope.files.exportPlan(plan, shareOrigin: origin);
   } catch (e) {
-    if (context.mounted) showMessage(context, 'Esportazione non riuscita: $e');
+    if (context.mounted) showMessage(context, S.of(context).exportFailed('$e'));
   }
 }
 
@@ -212,7 +220,7 @@ Future<void> exportBackupFlow(BuildContext context) async {
   try {
     await scope.files.exportBackup(scope.state.backup(), shareOrigin: origin);
   } catch (e) {
-    if (context.mounted) showMessage(context, 'Backup non riuscito: $e');
+    if (context.mounted) showMessage(context, S.of(context).backupFailed('$e'));
   }
 }
 
@@ -227,36 +235,40 @@ Future<bool> importFromFileFlow(BuildContext context) async {
     if (context.mounted) showMessage(context, e.message);
     return false;
   } catch (e) {
-    if (context.mounted) showMessage(context, 'Impossibile leggere il file: $e');
+    if (context.mounted) {
+      showMessage(context, S.of(context).cannotReadFile('$e'));
+    }
     return false;
   }
   if (file == null || !context.mounted) return false;
+  return importContentFlow(context, file);
+}
+
+/// Importa una scheda o un backup già letti (da file, QR o link).
+Future<bool> importContentFlow(BuildContext context, ImportedFile file) async {
+  final t = S.of(context);
+  final scope = AppScope.of(context);
   switch (file) {
     case ImportedPlan(:final plan):
       return await _importPlan(context, plan) != null;
     case ImportedBackup(:final data):
       final ok = await showConfirmDialog(
         context,
-        title: 'Ripristinare il backup?',
-        message:
-            'Il backup contiene ${data.plans.length} schede e '
-            '${data.history.length} allenamenti. Verranno aggiunti quelli che '
-            'mancano: niente di quello che hai già viene cancellato.',
-        confirm: 'Ripristina',
+        title: t.restoreBackupTitle,
+        message: t.restoreBackupMessage(data.plans.length, data.history.length),
+        confirm: t.restore,
         destructive: false,
       );
       if (!ok || !context.mounted) return false;
       final r = scope.state.mergeBackup(data);
       final parts = [
-        if (r.newPlans > 0) '${r.newPlans} schede nuove',
-        if (r.updatedPlans > 0) '${r.updatedPlans} schede aggiornate',
-        if (r.newWorkouts > 0) '${r.newWorkouts} allenamenti',
+        if (r.newPlans > 0) t.newPlansCount(r.newPlans),
+        if (r.updatedPlans > 0) t.updatedPlansCount(r.updatedPlans),
+        if (r.newWorkouts > 0) t.workoutsCount(r.newWorkouts),
       ];
       showMessage(
         context,
-        parts.isEmpty
-            ? 'Avevi già tutto: niente da aggiungere'
-            : 'Backup ripristinato: ${parts.join(', ')}',
+        parts.isEmpty ? t.backupNothingNew : t.backupRestored(parts.join(', ')),
       );
       return parts.isNotEmpty;
   }
@@ -265,6 +277,7 @@ Future<bool> importFromFileFlow(BuildContext context) async {
 /// Se la scheda esiste già (stesso file importato prima), chiede se
 /// sostituirla o aggiungerla come copia.
 Future<WorkoutPlan?> _importPlan(BuildContext context, WorkoutPlan plan) async {
+  final t = S.of(context);
   final scope = AppScope.of(context);
   final existing = scope.state.planById(plan.id);
   var replace = false;
@@ -272,23 +285,20 @@ Future<WorkoutPlan?> _importPlan(BuildContext context, WorkoutPlan plan) async {
     final choice = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Scheda già presente'),
-        content: Text(
-          'Hai già la scheda "${existing.name}". Vuoi sostituirla con quella '
-          'del file o tenerle entrambe?',
-        ),
+        title: Text(t.planExistsTitle),
+        content: Text(t.planExistsMessage(existing.name)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Annulla'),
+            child: Text(t.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Tienile entrambe'),
+            child: Text(t.keepBoth),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Sostituisci'),
+            child: Text(t.replace),
           ),
         ],
       ),
@@ -302,7 +312,7 @@ Future<WorkoutPlan?> _importPlan(BuildContext context, WorkoutPlan plan) async {
   if (!context.mounted) return null;
   final imported = scope.state.importPlan(plan, replaceExisting: replace);
   if (context.mounted) {
-    showMessage(context, 'Scheda "${imported.name}" importata');
+    showMessage(context, t.planImported(imported.name));
   }
   return imported;
 }

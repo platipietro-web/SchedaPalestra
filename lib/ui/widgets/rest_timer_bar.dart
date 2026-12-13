@@ -1,6 +1,6 @@
-
 import 'package:flutter/material.dart';
 
+import '../../l10n/strings.dart';
 import '../../services/rest_timer.dart';
 import '../theme.dart';
 
@@ -21,7 +21,10 @@ class RestTimerBar extends StatelessWidget {
         } else if (rest.justFinished) {
           content = _Finished(rest: rest, key: const ValueKey('end'));
         } else {
-          content = const SizedBox(width: double.infinity, key: ValueKey('off'));
+          content = const SizedBox(
+            width: double.infinity,
+            key: ValueKey('off'),
+          );
         }
         return AnimatedSize(
           duration: const Duration(milliseconds: 250),
@@ -100,8 +103,9 @@ class _Running extends StatelessWidget {
                         strokeWidth: 8,
                         strokeCap: StrokeCap.round,
                         color: scheme.onPrimaryContainer,
-                        backgroundColor:
-                            scheme.onPrimaryContainer.withValues(alpha: 0.2),
+                        backgroundColor: scheme.onPrimaryContainer.withValues(
+                          alpha: 0.2,
+                        ),
                       ),
                     ),
                     FittedBox(
@@ -110,8 +114,9 @@ class _Running extends StatelessWidget {
                         padding: const EdgeInsets.all(12),
                         child: Text(
                           formatClock(rest.remaining),
-                          semanticsLabel:
-                              'Recupero, ${rest.remaining.inSeconds} secondi rimanenti',
+                          semanticsLabel: S
+                              .of(context)
+                              .restSemantics(rest.remaining.inSeconds),
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.w800,
                             color: scheme.onPrimaryContainer,
@@ -130,7 +135,7 @@ class _Running extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Recupero',
+                      S.of(context).rest,
                       style: theme.textTheme.titleLarge?.copyWith(
                         color: scheme.onPrimaryContainer,
                         fontWeight: FontWeight.w800,
@@ -139,11 +144,13 @@ class _Running extends StatelessWidget {
                     if (rest.label.isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Text(
-                        'Poi: ${rest.label}',
+                        S.of(context).thenLabel(rest.label),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onPrimaryContainer.withValues(alpha: 0.8),
+                          color: scheme.onPrimaryContainer.withValues(
+                            alpha: 0.8,
+                          ),
                         ),
                       ),
                     ],
@@ -156,16 +163,22 @@ class _Running extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _SmallButton(label: '−15s', onPressed: () => rest.add(-15)),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _SmallButton(label: '+15s', onPressed: () => rest.add(15)),
+                child: _SmallButton(
+                  label: '−15s',
+                  onPressed: () => rest.add(-15),
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _SmallButton(
-                  label: 'Salta',
+                  label: '+15s',
+                  onPressed: () => rest.add(15),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _SmallButton(
+                  label: S.of(context).skip,
                   icon: Icons.skip_next_rounded,
                   onPressed: rest.skip,
                 ),
@@ -195,16 +208,18 @@ class _SmallButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8),
         backgroundColor: scheme.surface.withValues(alpha: 0.75),
         foregroundColor: scheme.onSurface,
-        textStyle: Theme.of(context).textTheme.titleSmall?.copyWith(
-          fontWeight: FontWeight.w800,
-        ),
+        textStyle: Theme.of(context).textTheme.titleSmall
+            ?.copyWith(fontWeight: FontWeight.w800),
       ),
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 4)],
+            if (icon != null) ...[
+              Icon(icon, size: 20),
+              const SizedBox(width: 4),
+            ],
             Text(label),
           ],
         ),
@@ -234,7 +249,7 @@ class _Finished extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Recupero finito, vai!',
+                  S.of(context).liveRestOver,
                   style: theme.textTheme.titleLarge?.copyWith(
                     color: done.onAccent,
                     fontWeight: FontWeight.w800,
@@ -253,7 +268,7 @@ class _Finished extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: 'Chiudi',
+            tooltip: S.of(context).close,
             onPressed: rest.skip,
             icon: Icon(Icons.close, color: done.onAccent),
           ),

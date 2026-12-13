@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
+import '../l10n/strings.dart';
 import '../models/models.dart';
 import 'common.dart';
 import 'edit_plan_screen.dart';
+import 'photo_import_screen.dart';
 import 'pro_screen.dart';
+import 'qr_screen.dart';
 
 /// Elenco delle schede: scegli quella in uso, crea, importa, esporta...
 class PlansScreen extends StatelessWidget {
@@ -20,10 +23,16 @@ class PlansScreen extends StatelessWidget {
         final activeId = state.activePlan?.id;
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Le mie schede'),
+            title: Text(S.of(context).myPlans),
             actions: [
+              if (photoImportAvailable)
+                IconButton(
+                  tooltip: S.of(context).importFromPhoto,
+                  icon: const Icon(Icons.document_scanner_outlined),
+                  onPressed: () => startPhotoImport(context),
+                ),
               IconButton(
-                tooltip: 'Importa da file',
+                tooltip: S.of(context).importFromFile,
                 icon: const Icon(Icons.file_open_outlined),
                 onPressed: () async {
                   final imported = await importFromFileFlow(context);
@@ -36,26 +45,28 @@ class PlansScreen extends StatelessWidget {
           ),
           floatingActionButton: FloatingActionButton.extended(
             icon: const Icon(Icons.add),
-            label: const Text('Nuova scheda'),
+            label: Text(S.of(context).newPlan),
             onPressed: () async {
               if (!await canAddPlan(context) || !context.mounted) return;
               final name = await showTextDialog(
                 context,
-                title: 'Nuova scheda',
-                hint: 'es. Scheda autunno',
-                confirm: 'Crea',
+                title: S.of(context).newPlan,
+                hint: S.of(context).newPlanHint,
+                confirm: S.of(context).create,
               );
               if (name == null || !context.mounted) return;
               final plan = state.createPlan(name);
               Navigator.pushReplacement(
                 context,
-                MaterialPageRoute(builder: (_) => EditPlanScreen(planId: plan.id)),
+                MaterialPageRoute(
+                  builder: (_) => EditPlanScreen(planId: plan.id),
+                ),
               );
             },
           ),
           body: ResponsiveBody(
             child: plans.isEmpty
-                ? const Center(child: Text('Nessuna scheda'))
+                ? Center(child: Text(S.of(context).noPlans))
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
                     children: [
@@ -85,8 +96,7 @@ class _PlanTile extends StatelessWidget {
     final scheme = theme.colorScheme;
     final state = AppScope.of(context).state;
     final d = plan.updatedAt;
-    final updated =
-        '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+    final updated = formatDate(d);
     final days = plan.days.length;
 
     return Card(
@@ -100,8 +110,8 @@ class _PlanTile extends StatelessWidget {
         ),
         title: Text(plan.name, style: theme.textTheme.titleMedium),
         subtitle: Text(
-          '${days == 1 ? '1 giorno' : '$days giorni'} · modificata il $updated'
-          '${active ? '\nIn uso' : ''}',
+          '${S.of(context).daysCount(days)} · ${S.of(context).modifiedOn(updated)}'
+          '${active ? '\n${S.of(context).inUse}' : ''}',
         ),
         onTap: () {
           state.setActivePlan(plan.id);
@@ -109,7 +119,7 @@ class _PlanTile extends StatelessWidget {
         },
         trailing: Builder(
           builder: (menuContext) => PopupMenuButton<String>(
-            tooltip: 'Opzioni scheda',
+            tooltip: S.of(context).planOptions,
             onSelected: (v) async {
               switch (v) {
                 case 'edit':
@@ -122,61 +132,70 @@ class _PlanTile extends StatelessWidget {
                 case 'rename':
                   final name = await showTextDialog(
                     context,
-                    title: 'Rinomina scheda',
+                    title: S.of(context).renamePlan,
                     initial: plan.name,
                   );
                   if (name != null) {
-                    state.savePlan(state.planById(plan.id)!.copyWith(name: name));
+                    state.savePlan(
+                      state.planById(plan.id)!.copyWith(name: name),
+                    );
                   }
                 case 'duplicate':
                   if (await canAddPlan(context)) state.duplicatePlan(plan.id);
                 case 'export':
                   if (menuContext.mounted) exportPlanFlow(menuContext, plan);
+                case 'qr':
+                  showPlanQr(context, plan);
                 case 'delete':
                   final ok = await showConfirmDialog(
                     context,
-                    title: 'Eliminare "${plan.name}"?',
-                    message:
-                        "La scheda verrà eliminata da questo dispositivo. Se "
-                        "vuoi tenerne una copia, esportala prima.",
+                    title: S.of(context).deleteQuestion(plan.name),
+                    message: S.of(context).deletePlanMessage,
                   );
                   if (ok) state.deletePlan(plan.id);
               }
             },
-            itemBuilder: (_) => const [
+            itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'edit',
                 child: ListTile(
-                  leading: Icon(Icons.edit_note),
-                  title: Text('Modifica'),
+                  leading: const Icon(Icons.edit_note),
+                  title: Text(S.of(context).edit),
                 ),
               ),
               PopupMenuItem(
                 value: 'rename',
                 child: ListTile(
-                  leading: Icon(Icons.edit_outlined),
-                  title: Text('Rinomina'),
+                  leading: const Icon(Icons.edit_outlined),
+                  title: Text(S.of(context).rename),
                 ),
               ),
               PopupMenuItem(
                 value: 'duplicate',
                 child: ListTile(
-                  leading: Icon(Icons.copy_outlined),
-                  title: Text('Duplica'),
+                  leading: const Icon(Icons.copy_outlined),
+                  title: Text(S.of(context).duplicate),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'qr',
+                child: ListTile(
+                  leading: const Icon(Icons.qr_code_2),
+                  title: Text(S.of(context).showQr),
                 ),
               ),
               PopupMenuItem(
                 value: 'export',
                 child: ListTile(
-                  leading: Icon(Icons.ios_share),
-                  title: Text('Esporta (file)'),
+                  leading: const Icon(Icons.ios_share),
+                  title: Text(S.of(context).exportFile),
                 ),
               ),
               PopupMenuItem(
                 value: 'delete',
                 child: ListTile(
-                  leading: Icon(Icons.delete_outline),
-                  title: Text('Elimina'),
+                  leading: const Icon(Icons.delete_outline),
+                  title: Text(S.of(context).delete),
                 ),
               ),
             ],

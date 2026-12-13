@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 
 import '../app_scope.dart';
 import '../data/settings.dart';
+import '../l10n/strings.dart';
 import '../legal/privacy_policy.dart';
+import '../services/health.dart';
 import '../services/pro.dart';
 import 'common.dart';
 import 'privacy_screen.dart';
@@ -24,26 +26,44 @@ class SettingsScreen extends StatelessWidget {
       listenable: Listenable.merge([pro, settings]),
       builder: (context, _) {
         final theme = Theme.of(context);
+        final t = S.of(context);
         final isPro = pro.isPro;
         final accent = settings.effectiveAccent(isPro: isPro);
         return Scaffold(
-          appBar: AppBar(title: const Text('Impostazioni')),
+          appBar: AppBar(title: Text(t.settings)),
           body: ResponsiveBody(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
                 _ProCard(isPro: isPro),
-                const _Section('Aspetto'),
+                _Section(t.language),
+                SegmentedButton<AppLanguage>(
+                  expandedInsets: EdgeInsets.zero,
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final l in AppLanguage.values)
+                      ButtonSegment(value: l, label: Text(l.nativeName)),
+                  ],
+                  selected: {settings.effectiveLanguage},
+                  onSelectionChanged: (s) => settings.setLanguage(s.first),
+                ),
+                _Section(t.appearance),
                 SegmentedButton<ThemeMode>(
                   expandedInsets: EdgeInsets.zero,
                   showSelectedIcon: false,
-                  segments: const [
+                  segments: [
                     ButtonSegment(
                       value: ThemeMode.system,
-                      label: Text('Automatico'),
+                      label: Text(t.themeAuto),
                     ),
-                    ButtonSegment(value: ThemeMode.light, label: Text('Chiaro')),
-                    ButtonSegment(value: ThemeMode.dark, label: Text('Scuro')),
+                    ButtonSegment(
+                      value: ThemeMode.light,
+                      label: Text(t.themeLight),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.dark,
+                      label: Text(t.themeDark),
+                    ),
                   ],
                   selected: {settings.themeMode},
                   onSelectionChanged: (s) => settings.setThemeMode(s.first),
@@ -51,7 +71,7 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 20),
                 Row(
                   children: [
-                    Text('Colore', style: theme.textTheme.titleSmall),
+                    Text(t.color, style: theme.textTheme.titleSmall),
                     if (!isPro) ...[const SizedBox(width: 8), const ProBadge()],
                   ],
                 ),
@@ -75,15 +95,19 @@ class SettingsScreen extends StatelessWidget {
                       ),
                   ],
                 ),
-                const _Section('I tuoi dati'),
+                if (HealthService.instance.isSupported) ...[
+                  _Section(t.appleHealth),
+                  const _HealthTile(),
+                ],
+                _Section(t.yourData),
                 Card(
                   clipBehavior: Clip.antiAlias,
                   child: Column(
                     children: [
                       ListTile(
                         leading: const Icon(Icons.backup_outlined),
-                        title: const Text('Backup completo'),
-                        subtitle: const Text('Schede e storico in un file'),
+                        title: Text(t.fullBackup),
+                        subtitle: Text(t.fullBackupSubtitle),
                         trailing: isPro ? null : const ProBadge(),
                         onTap: () async {
                           if (await requirePro(context, ProReason.backup) &&
@@ -95,8 +119,8 @@ class SettingsScreen extends StatelessWidget {
                       const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.file_open_outlined),
-                        title: const Text('Importa da file'),
-                        subtitle: const Text('Una scheda o un backup'),
+                        title: Text(t.importFromFile),
+                        subtitle: Text(t.planOrBackup),
                         onTap: () => importFromFileFlow(context),
                       ),
                     ],
@@ -105,23 +129,20 @@ class SettingsScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
                   child: Text(
-                    'I tuoi dati restano solo su questo dispositivo: l\'app non '
-                    'ha account e non raccoglie nessun dato.',
+                    t.dataStaysHere,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
                 if (!pro.platformUnsupported) ...[
-                  const _Section('Acquisti'),
+                  _Section(t.purchases),
                   Card(
                     clipBehavior: Clip.antiAlias,
                     child: ListTile(
                       leading: const Icon(Icons.restore),
-                      title: const Text('Ripristina acquisti'),
-                      subtitle: const Text(
-                        'Se hai già comprato Pro con questo ID Apple',
-                      ),
+                      title: Text(t.restorePurchases),
+                      subtitle: Text(t.restorePurchasesSubtitle),
                       onTap: pro.busy
                           ? null
                           : () async {
@@ -130,15 +151,15 @@ class SettingsScreen extends StatelessWidget {
                                 showMessage(
                                   context,
                                   found
-                                      ? 'Acquisto ripristinato'
-                                      : 'Nessun acquisto Pro trovato per questo ID Apple.',
+                                      ? t.purchaseRestored
+                                      : t.noPurchaseFound,
                                 );
                               }
                             },
                     ),
                   ),
                 ],
-                const _Section('Informazioni'),
+                _Section(t.information),
                 Card(
                   clipBehavior: Clip.antiAlias,
                   child: Column(
@@ -146,17 +167,19 @@ class SettingsScreen extends StatelessWidget {
                       ListTile(
                         leading: const Icon(Icons.privacy_tip_outlined),
                         title: const Text('Privacy'),
-                        subtitle: const Text('Nessun dato raccolto'),
+                        subtitle: Text(t.noDataCollected),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const PrivacyScreen()),
+                          MaterialPageRoute(
+                            builder: (_) => const PrivacyScreen(),
+                          ),
                         ),
                       ),
                       const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.description_outlined),
-                        title: const Text('Licenze open source'),
+                        title: Text(t.openSourceLicenses),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => showLicensePage(
                           context: context,
@@ -171,7 +194,7 @@ class SettingsScreen extends StatelessWidget {
                       const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.mail_outline),
-                        title: const Text('Contatti e assistenza'),
+                        title: Text(t.contactSupport),
                         subtitle: const Text(kContactEmail),
                         trailing: const Icon(Icons.copy, size: 20),
                         onTap: () async {
@@ -179,7 +202,7 @@ class SettingsScreen extends StatelessWidget {
                             const ClipboardData(text: kContactEmail),
                           );
                           if (context.mounted) {
-                            showMessage(context, 'Indirizzo email copiato');
+                            showMessage(context, t.emailCopied);
                           }
                         },
                       ),
@@ -192,7 +215,7 @@ class SettingsScreen extends StatelessWidget {
                     child: SwitchListTile(
                       title: const Text('Simula Pro'),
                       subtitle: const Text(
-                        'Solo nelle build di sviluppo, non esiste nell\'app pubblicata',
+                        "Solo nelle build di sviluppo, non esiste nell'app pubblicata",
                       ),
                       value: isPro,
                       onChanged: pro.debugSetPro,
@@ -237,15 +260,21 @@ class _ProCard extends StatelessWidget {
         color: done.container,
         child: ListTile(
           contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          leading: Icon(Icons.workspace_premium, color: done.onContainer, size: 32),
+          leading: Icon(
+            Icons.workspace_premium,
+            color: done.onContainer,
+            size: 32,
+          ),
           title: Text(
-            'Pro attivo',
-            style: theme.textTheme.titleMedium?.copyWith(color: done.onContainer),
+            S.of(context).proActive,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: done.onContainer,
+            ),
           ),
           subtitle: Text(
             kDeveloperPro
-                ? 'Sbloccato su questo telefono (versione sviluppatore)'
-                : 'Grazie per il supporto!',
+                ? S.of(context).proDeveloper
+                : S.of(context).thanksForSupport,
             style: TextStyle(color: done.onContainer),
           ),
         ),
@@ -277,8 +306,7 @@ class _ProCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Schede illimitate, tutto lo storico, grafici avanzati, '
-                      'backup e colori. Pagamento unico.',
+                      S.of(context).proCardText,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: scheme.onPrimaryContainer,
                       ),
@@ -320,7 +348,7 @@ class _ColorDot extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '${accent.label}${locked ? ', Pro' : ''}',
+      label: '${S.of(context).accentName(accent.name)}${locked ? ', Pro' : ''}',
       excludeSemantics: true,
       child: InkWell(
         customBorder: const CircleBorder(),
@@ -335,20 +363,77 @@ class _ColorDot extends StatelessWidget {
                 color: color,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: selected ? theme.colorScheme.onSurface : Colors.transparent,
+                  color: selected
+                      ? theme.colorScheme.onSurface
+                      : Colors.transparent,
                   width: 3,
                 ),
               ),
               child: selected
                   ? const Icon(Icons.check, color: Colors.white)
                   : locked
-                  ? const Icon(Icons.lock_outline, color: Colors.white, size: 20)
+                  ? const Icon(
+                      Icons.lock_outline,
+                      color: Colors.white,
+                      size: 20,
+                    )
                   : null,
             ),
             const SizedBox(height: 4),
-            Text(accent.label, style: theme.textTheme.labelSmall),
+            Text(
+              S.of(context).accentName(accent.name),
+              style: theme.textTheme.labelSmall,
+            ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Interruttore "Salva gli allenamenti in Salute". Quando si accende chiede
+/// il permesso; se l'utente lo nega l'interruttore torna spento.
+class _HealthTile extends StatefulWidget {
+  const _HealthTile();
+
+  @override
+  State<_HealthTile> createState() => _HealthTileState();
+}
+
+class _HealthTileState extends State<_HealthTile> {
+  bool _busy = false;
+
+  Future<void> _toggle(bool on) async {
+    final settings = AppScope.of(context).settings;
+    final t = S.of(context);
+    if (!on) {
+      settings.setHealthEnabled(false);
+      return;
+    }
+    setState(() => _busy = true);
+    final ok = await HealthService.instance.requestAuthorization();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) {
+      settings.setHealthEnabled(true);
+      showMessage(context, t.healthEnabledMessage);
+    } else {
+      showMessage(context, t.healthDenied);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = AppScope.of(context).settings;
+    final t = S.of(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: SwitchListTile(
+        secondary: const Icon(Icons.favorite_outline),
+        title: Text(t.saveToHealth),
+        subtitle: Text(t.saveToHealthSubtitle),
+        value: settings.healthEnabled,
+        onChanged: _busy ? null : _toggle,
       ),
     );
   }

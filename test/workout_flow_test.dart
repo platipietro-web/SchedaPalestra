@@ -1,10 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scheda_palestra/app.dart';
 import 'package:scheda_palestra/app_scope.dart';
 import 'package:scheda_palestra/data/app_state.dart';
+import 'package:scheda_palestra/data/plan_link.dart';
+import 'package:scheda_palestra/data/sample_plan.dart';
 import 'package:scheda_palestra/data/settings.dart';
 import 'package:scheda_palestra/data/storage.dart';
+import 'package:scheda_palestra/l10n/strings.dart';
 import 'package:scheda_palestra/models/models.dart';
 import 'package:scheda_palestra/services/pro.dart';
 import 'package:scheda_palestra/services/rest_timer.dart';
@@ -21,6 +26,10 @@ void main() {
     addTearDown(tester.view.reset);
 
     final store = MemoryStore();
+    // Lingua già scelta (la schermata del primo avvio ha il suo test).
+    final settings = AppSettings(store);
+    await settings.load();
+    settings.setLanguage(AppLanguage.it);
     final state = AppState(store, clock: clock);
     await state.load();
     final rest = RestTimer(store: store);
@@ -33,12 +42,87 @@ void main() {
         rest: rest,
         notifications: null,
         pro: pro,
-        settings: AppSettings(store),
+        settings: settings,
         child: const SchedaPalestraApp(),
       ),
     );
     return (state, rest);
   }
+
+  testWidgets('primo avvio: scelta della lingua, poi tutto in inglese', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final store = MemoryStore();
+    final settings = AppSettings(store);
+    await settings.load();
+    final state = AppState(store);
+    await state.load();
+    final rest = RestTimer(store: store);
+    addTearDown(rest.dispose);
+    final pro = FakeProStore(store);
+    await pro.init();
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        rest: rest,
+        notifications: null,
+        pro: pro,
+        settings: settings,
+        child: const SchedaPalestraApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Italiano'), findsOneWidget);
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    expect(settings.language, AppLanguage.en);
+    expect(find.text('Create my plan'), findsOneWidget);
+    await tester.tap(find.text('Try a sample plan'));
+    await tester.pumpAndSettle();
+    expect(find.text('A – Chest and triceps'), findsOneWidget);
+    expect(find.text("Choose today's workout"), findsOneWidget);
+    S.current = const S(AppLanguage.it);
+  });
+
+  testWidgets('QR inquadrato con la fotocamera: la scheda si importa', (
+    tester,
+  ) async {
+    S.current = const S(AppLanguage.it);
+    final shared = buildSamplePlan();
+    final link = PlanLink.encode(shared);
+    const channel = MethodChannel('scheda_palestra/incoming');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'ready') {
+        return [
+          {'kind': 'url', 'url': link},
+        ];
+      }
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final (state, _) = await pumpApp(tester);
+    await tester.pumpAndSettle();
+    debugDefaultTargetPlatformOverride = null;
+
+    expect(state.plans.single.id, shared.id);
+    expect(state.activePlan!.name, 'Scheda di esempio');
+    expect(find.text('Scheda "Scheda di esempio" importata'), findsOneWidget);
+    expect(find.text('A – Petto e tricipiti'), findsOneWidget);
+  });
 
   testWidgets('primo avvio → scheda di esempio → tocco esercizio → recupero', (
     tester,
@@ -189,6 +273,11 @@ void main() {
       'Stacco da terra',
     );
     await tester.tap(find.byTooltip('Più serie')); // 3 → 4
+    await tester.scrollUntilVisible(
+      find.widgetWithText(ChoiceChip, '2 min'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.widgetWithText(ChoiceChip, '2 min'));
     await tester.pump();
     await tester.tap(find.text('Salva').first);
@@ -235,7 +324,10 @@ void main() {
 
       expect(find.text('Scheda Palestra Pro'), findsOneWidget);
       expect(find.textContaining('puoi avere 2 schede'), findsOneWidget);
-      await tester.scrollUntilVisible(find.textContaining('Sempre gratis'), 200);
+      await tester.scrollUntilVisible(
+        find.textContaining('Sempre gratis'),
+        200,
+      );
       expect(find.textContaining('Sempre gratis'), findsOneWidget);
       await tester.tap(find.text('Sblocca Pro · 9,99 €'));
       await tester.pumpAndSettle();
@@ -284,7 +376,10 @@ void main() {
       for (final daysAgo in [45, 10]) {
         now = DateTime.now().subtract(Duration(days: daysAgo));
         state.startSession(plan.id, day.id);
-        state.setNextValues(panca, SetValues(weightKg: 100.0 - daysAgo, reps: 5));
+        state.setNextValues(
+          panca,
+          SetValues(weightKg: 100.0 - daysAgo, reps: 5),
+        );
         state.completeSet(panca);
         state.endSession();
       }
@@ -293,7 +388,10 @@ void main() {
 
       await tester.tap(find.byTooltip('Progressi'));
       await tester.pumpAndSettle();
-      expect(find.text('1 allenamento più vecchio di 30 giorni'), findsOneWidget);
+      expect(
+        find.text('1 allenamento più vecchio di 30 giorni'),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('Panca piana'));
       await tester.pumpAndSettle();
@@ -303,7 +401,10 @@ void main() {
       // Grafico avanzato bloccato → schermata Pro.
       await tester.tap(find.text('1RM stimato'));
       await tester.pumpAndSettle();
-      expect(find.text('Massimale stimato e volume sono grafici Pro.'), findsOneWidget);
+      expect(
+        find.text('Massimale stimato e volume sono grafici Pro.'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Sblocca Pro · 9,99 €'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continua'));

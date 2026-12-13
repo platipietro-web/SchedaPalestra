@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../data/planner.dart';
+import '../../l10n/strings.dart';
 import '../../models/models.dart';
 import '../theme.dart';
 import 'set_chips.dart';
@@ -7,78 +9,94 @@ import 'value_stepper.dart';
 
 /// Card di un esercizio in allenamento.
 ///
-/// Si tocca per aprirla: compaiono peso e ripetizioni della prossima serie,
-/// da regolare, e il pulsante "Serie fatta" che la registra e fa partire il
-/// recupero. Con ⋮ (o tenendo premuto) si correggono le serie già fatte.
+/// Si tocca per aprirla: compare il prossimo passo (riscaldamento, serie o
+/// drop) con peso e ripetizioni da regolare e il pulsante per segnarlo, che
+/// fa partire il recupero. Con ⋮ (o tenendo premuto) si correggono le serie
+/// già fatte.
 class ExerciseCard extends StatelessWidget {
   const ExerciseCard({
     super.key,
     required this.exercise,
-    required this.done,
-    required this.suggestion,
+    required this.logs,
+    required this.step,
+    required this.nextValues,
     required this.lastTime,
-    required this.expanded,
     required this.onTap,
     required this.onDone,
     required this.onMore,
-    required this.onChangeNext,
+    required this.onChangeValues,
+    required this.onSkip,
   });
 
   final Exercise exercise;
 
-  /// Serie già fatte oggi.
-  final List<SetLog> done;
+  /// Tutte le serie fatte oggi (lavoro, riscaldamento, drop).
+  final List<SetLog> logs;
 
-  /// Peso e ripetizioni proposti per la prossima serie.
-  final SetValues suggestion;
+  /// Passo da fare se la card è aperta (null = chiusa o esercizio finito).
+  final PlannedStep? step;
+
+  /// Valori proposti per la prossima serie (mostrati a card chiusa).
+  final SetValues nextValues;
 
   /// L'ultima volta che è stato fatto questo esercizio (null se mai).
   final ExerciseLog? lastTime;
 
-  /// Card aperta (esercizio su cui si sta lavorando).
-  final bool expanded;
-
-  /// Tocco sulla card: la apre.
   final VoidCallback onTap;
-
-  /// "Serie fatta".
   final VoidCallback onDone;
-
-  /// ⋮ o pressione lunga: opzioni e correzioni.
   final VoidCallback onMore;
+  final ValueChanged<SetValues> onChangeValues;
 
-  final ValueChanged<SetValues> onChangeNext;
+  /// Salta i riscaldamenti o i drop rimasti.
+  final ValueChanged<SetKind> onSkip;
 
   @override
   Widget build(BuildContext context) {
+    final t = S.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final doneColors = DoneColors.fromContext(context);
-    final e = exercise;
-    final doneCount = done.length.clamp(0, e.sets);
-    final remaining = e.sets - doneCount;
-    final completed = remaining <= 0;
-    final open = expanded && !completed;
-
     final surfaces = Surfaces.fromContext(context);
+    final e = exercise;
+    final doneCount = logs.where((s) => s.isWork).length.clamp(0, e.sets);
+    final remaining = e.sets - doneCount;
+    final open = step != null;
+    final completed = remaining <= 0 && !open;
+
     final background = completed ? doneColors.container : surfaces.card;
     final onBackground = completed ? doneColors.onContainer : scheme.onSurface;
     final muted = completed
         ? doneColors.onContainer.withValues(alpha: 0.75)
         : scheme.onSurfaceVariant;
 
+    final remainingReps = [
+      for (var i = doneCount; i < e.sets; i++) e.repsFor(i),
+    ];
+    final status = completed
+        ? t.completedScheme(formatScheme(e))
+        : doneCount == 0
+        ? formatScheme(e)
+        : t.remainingScheme(
+            remaining,
+            e.isPyramid ? remainingReps.join('/') : e.reps,
+          );
+
     final details = <(IconData, String)>[
       if (!open && !completed)
-        (Icons.fitness_center, formatWeight(suggestion.weightKg)),
+        (Icons.fitness_center, formatWeight(nextValues.weightKg)),
       if (e.restSeconds > 0) (Icons.timer_outlined, formatRest(e.restSeconds)),
+      if (e.tempo.isNotEmpty) (Icons.speed, t.tempo(e.tempo)),
+      if (e.warmupSets > 0)
+        (Icons.local_fire_department_outlined, t.warmupsBadge(e.warmupSets)),
+      if (e.dropSets > 0) (Icons.trending_down, t.dropsBadge(e.dropSets)),
     ];
 
     return Semantics(
       container: true,
       label:
-          '${e.name}, $doneCount serie su ${e.sets} completate'
-          '${completed ? '' : ', prossima ${formatSet(suggestion)}'}',
-      hint: completed || open ? null : 'Tocca per aprire',
+          t.cardSemantics(e.name, doneCount, e.sets) +
+          (completed ? '' : t.cardSemanticsNext(formatSet(nextValues))),
+      hint: completed || open ? null : t.tapToOpen,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOut,
@@ -132,7 +150,7 @@ class ExerciseCard extends StatelessWidget {
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 4),
                                 child: _Badge(
-                                  text: 'ADESSO',
+                                  text: t.now,
                                   color: scheme.primary,
                                   onColor: scheme.onPrimary,
                                 ),
@@ -156,12 +174,8 @@ class ExerciseCard extends StatelessWidget {
                                 ),
                               ),
                               child: Text(
-                                completed
-                                    ? 'Completato · ${formatSetsReps(e.sets, e.reps)}'
-                                    : doneCount == 0
-                                    ? formatSetsReps(e.sets, e.reps)
-                                    : '${formatSetsReps(remaining, e.reps)} mancanti',
-                                key: ValueKey(remaining),
+                                status,
+                                key: ValueKey(status),
                                 style: theme.textTheme.titleMedium?.copyWith(
                                   color: completed
                                       ? doneColors.accent
@@ -192,10 +206,10 @@ class ExerciseCard extends StatelessWidget {
                                 ],
                               ),
                             ],
-                            if (done.isNotEmpty) ...[
+                            if (logs.isNotEmpty) ...[
                               const SizedBox(height: 8),
                               SetChips(
-                                sets: done,
+                                sets: logs,
                                 style: completed
                                     ? SetChipsStyle.onDone
                                     : SetChipsStyle.done,
@@ -205,24 +219,23 @@ class ExerciseCard extends StatelessWidget {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Opzioni esercizio',
+                        tooltip: t.exerciseOptions,
                         visualDensity: VisualDensity.compact,
                         icon: Icon(Icons.more_vert, color: muted),
                         onPressed: onMore,
                       ),
                     ],
                   ),
-                  if (open) ...[
+                  if (step != null) ...[
                     const SizedBox(height: 12),
                     Padding(
                       padding: const EdgeInsets.only(right: 10),
-                      child: _NextSetPanel(
-                        exercise: e,
-                        setNumber: doneCount + 1,
-                        values: suggestion,
+                      child: _StepPanel(
+                        step: step!,
                         lastTime: lastTime,
-                        onChanged: onChangeNext,
+                        onChanged: onChangeValues,
                         onDone: onDone,
+                        onSkip: onSkip,
                       ),
                     ),
                   ],
@@ -249,30 +262,35 @@ class ExerciseCard extends StatelessWidget {
   }
 }
 
-/// Peso e ripetizioni della prossima serie, modificabili, e "Serie fatta".
-class _NextSetPanel extends StatelessWidget {
-  const _NextSetPanel({
-    required this.exercise,
-    required this.setNumber,
-    required this.values,
+/// Il passo da fare: peso e ripetizioni modificabili e il pulsante per
+/// segnarlo.
+class _StepPanel extends StatelessWidget {
+  const _StepPanel({
+    required this.step,
     required this.lastTime,
     required this.onChanged,
     required this.onDone,
+    required this.onSkip,
   });
 
-  final Exercise exercise;
-  final int setNumber;
-  final SetValues values;
+  final PlannedStep step;
   final ExerciseLog? lastTime;
   final ValueChanged<SetValues> onChanged;
   final VoidCallback onDone;
+  final ValueChanged<SetKind> onSkip;
 
   @override
   Widget build(BuildContext context) {
+    final t = S.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final doneColors = DoneColors.fromContext(context);
-    final showReps = !exercise.isTimed;
+    final e = step.exercise;
+    final values = step.values;
+    final setIndex = step.kind == SetKind.work ? step.index : 0;
+    final showReps = !e.isTimedFor(setIndex);
+    final extra = step.kind != SetKind.work;
+    final lastWork = lastTime?.workSets ?? const <SetLog>[];
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
       decoration: BoxDecoration(
@@ -282,13 +300,36 @@ class _NextSetPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Serie $setNumber di ${exercise.sets}',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (extra) ...[
+                Icon(
+                  step.kind == SetKind.warmup
+                      ? Icons.local_fire_department_outlined
+                      : Icons.trending_down,
+                  size: 18,
+                  color: scheme.tertiary,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                step.title,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: extra ? scheme.tertiary : null,
+                ),
+              ),
+            ],
           ),
+          if (!showReps && e.repsFor(setIndex).isNotEmpty)
+            Text(
+              e.repsFor(setIndex),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -296,7 +337,7 @@ class _NextSetPanel extends StatelessWidget {
                 child: WeightStepper(
                   compact: true,
                   kg: values.weightKg,
-                  step: exercise.weightStep,
+                  step: e.weightStep,
                   onChanged: (kg) =>
                       onChanged(values.copyWith(weightKg: () => kg)),
                 ),
@@ -307,18 +348,17 @@ class _NextSetPanel extends StatelessWidget {
                   child: RepsStepper(
                     compact: true,
                     reps: values.reps,
-                    fallback: exercise.plannedReps,
+                    fallback: e.plannedRepsFor(setIndex),
                     onChanged: (r) => onChanged(values.copyWith(reps: () => r)),
                   ),
                 ),
               ],
             ],
           ),
-          if (lastTime != null) ...[
+          if (step.kind == SetKind.work && lastWork.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
-              'Ultima volta (kg×rip.): '
-              '${lastTime!.sets.map((s) => shortSet(s.values)).join(' · ')}',
+              t.lastTime(lastWork.map((s) => shortSet(s.values)).join(' · ')),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
@@ -334,15 +374,26 @@ class _NextSetPanel extends StatelessWidget {
             ),
             onPressed: onDone,
             icon: const Icon(Icons.check_rounded, size: 26),
-            label: const Text('Serie fatta'),
+            label: Text(switch (step.kind) {
+              SetKind.work => t.setDone,
+              SetKind.warmup => t.warmupDone,
+              SetKind.drop => t.dropDone,
+            }),
           ),
+          if (extra)
+            TextButton(
+              onPressed: () => onSkip(step.kind),
+              child: Text(
+                step.kind == SetKind.warmup ? t.skipWarmups : t.skipDrops,
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-/// Anello con le serie fatte; al centro le serie che mancano (o la spunta).
+/// Anello con le serie di lavoro fatte su quelle previste (0/4 → 4/4).
 class _SetsRing extends StatelessWidget {
   const _SetsRing({
     required this.done,
@@ -386,7 +437,6 @@ class _SetsRing extends StatelessWidget {
             duration: const Duration(milliseconds: 250),
             transitionBuilder: (child, a) =>
                 ScaleTransition(scale: a, child: child),
-            // Serie completate su quelle previste: 0/4 → 4/4.
             child: FittedBox(
               key: ValueKey(done),
               fit: BoxFit.scaleDown,

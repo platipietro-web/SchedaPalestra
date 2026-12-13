@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../l10n/strings.dart';
 import '../../models/models.dart';
 
 /// Ripetizioni: ±1, minimo 1.
@@ -40,14 +41,14 @@ class ValueStepper extends StatelessWidget {
       children: [
         _RoundButton(
           icon: Icons.remove,
-          tooltip: 'Meno $what',
+          tooltip: S.of(context).less(what),
           size: buttonSize,
           onPressed: onMinus,
         ),
         Expanded(
           child: Semantics(
             button: true,
-            label: '$what: $value $unit. Tocca per scrivere il valore',
+            label: S.of(context).stepperSemantics(what, value, unit),
             excludeSemantics: true,
             child: InkWell(
               borderRadius: BorderRadius.circular(10),
@@ -62,10 +63,14 @@ class ValueStepper extends StatelessWidget {
                       child: Text(
                         value,
                         maxLines: 1,
-                        style: (compact
-                                ? theme.textTheme.titleLarge
-                                : theme.textTheme.headlineSmall)
-                            ?.copyWith(fontWeight: FontWeight.w800, height: 1.1),
+                        style:
+                            (compact
+                                    ? theme.textTheme.titleLarge
+                                    : theme.textTheme.headlineSmall)
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.1,
+                                ),
                       ),
                     ),
                     Text(
@@ -84,7 +89,7 @@ class ValueStepper extends StatelessWidget {
         ),
         _RoundButton(
           icon: Icons.add,
-          tooltip: 'Più $what',
+          tooltip: S.of(context).more2(what),
           size: buttonSize,
           onPressed: onPlus,
         ),
@@ -145,19 +150,21 @@ class WeightStepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ValueStepper(
-      what: 'peso',
+      what: S.of(context).weightWord,
       compact: compact,
       value: kg == null ? '—' : formatKg(kg!),
-      unit: kg == null ? 'senza peso' : 'kg',
-      onMinus: kg == null ? null : () => onChanged(stepWeight(kg, -1, step: step)),
+      unit: kg == null ? S.of(context).noWeight : 'kg',
+      onMinus: kg == null
+          ? null
+          : () => onChanged(stepWeight(kg, -1, step: step)),
       onPlus: () => onChanged(stepWeight(kg, 1, step: step)),
       onEdit: () async {
         final v = await showNumberDialog(
           context,
-          title: 'Peso (kg)',
+          title: S.of(context).weightKgTitle,
           initial: kg == null ? '' : formatKg(kg!),
           decimal: true,
-          emptyHint: 'Lascia vuoto se non usi pesi',
+          emptyHint: S.of(context).weightEmptyHint,
         );
         if (v != null) onChanged(v.isEmpty ? null : parseKg(v));
       },
@@ -183,10 +190,10 @@ class RepsStepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ValueStepper(
-      what: 'ripetizioni',
+      what: S.of(context).repsWord,
       compact: compact,
       value: reps?.toString() ?? '—',
-      unit: compact ? 'rip.' : 'ripetizioni',
+      unit: compact ? S.of(context).repsUnit : S.of(context).repsUnitLong,
       onMinus: reps == null || reps! <= 1
           ? null
           : () => onChanged(stepReps(reps, -1)),
@@ -194,7 +201,7 @@ class RepsStepper extends StatelessWidget {
       onEdit: () async {
         final v = await showNumberDialog(
           context,
-          title: 'Ripetizioni',
+          title: S.of(context).repsLabel,
           initial: reps?.toString() ?? '',
           decimal: false,
         );
@@ -276,7 +283,7 @@ class _NumberDialogState extends State<_NumberDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Annulla'),
+          child: Text(S.of(context).cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, _controller.text.trim()),
