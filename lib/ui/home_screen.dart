@@ -12,8 +12,10 @@ import 'pro_screen.dart';
 import 'progress_screens.dart';
 import 'qr_screen.dart';
 import 'settings_screen.dart';
+import 'theme.dart';
 import 'widgets/app_logo.dart';
 import 'widgets/top_edge_bar.dart';
+import 'widgets/ui_kit.dart';
 import 'workout_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -45,6 +47,7 @@ class _PlanHome extends StatelessWidget {
     final session = state.session;
     final sessionPlan = state.planById(session?.planId);
     final sessionDay = sessionPlan?.dayById(session!.dayId);
+    final suggestedId = _suggestedDayId(plan, state.history);
 
     return Scaffold(
       appBar: AppBar(
@@ -187,7 +190,7 @@ class _PlanHome extends StatelessWidget {
           children: [
             if (session != null && sessionPlan != null && sessionDay != null)
               Padding(
-                padding: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.only(bottom: 20),
                 child: _ResumeCard(
                   plan: sessionPlan,
                   day: sessionDay,
@@ -197,13 +200,7 @@ class _PlanHome extends StatelessWidget {
             if (plan.days.isEmpty)
               _EmptyPlan(plan: plan)
             else ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-                child: Text(
-                  t.chooseToday,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
+              SectionHeader(t.chooseToday),
               for (final day in plan.days)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -211,6 +208,10 @@ class _PlanHome extends StatelessWidget {
                     plan: plan,
                     day: day,
                     inProgress: state.isSessionFor(plan.id, day.id),
+                    progress: state.isSessionFor(plan.id, day.id)
+                        ? session!.doneInDay(day)
+                        : 0,
+                    suggested: session == null && day.id == suggestedId,
                     lastDone: state.history
                         .where((w) => w.dayId == day.id)
                         .firstOrNull
@@ -220,10 +221,8 @@ class _PlanHome extends StatelessWidget {
             ],
             if (state.history.isNotEmpty) ...[
               const SizedBox(height: 12),
-              _ProgressCard(
-                count: state.history.length,
-                last: state.history.first,
-              ),
+              SectionHeader(t.yourProgress),
+              _ProgressCard(history: state.history),
             ],
           ],
         ),
@@ -232,36 +231,97 @@ class _PlanHome extends StatelessWidget {
   }
 }
 
-class _ProgressCard extends StatelessWidget {
-  const _ProgressCard({required this.count, required this.last});
+/// Il giorno da fare: quello dopo l'ultimo allenamento di questa scheda
+/// (dal primo, se non ce ne sono). Solo un suggerimento visivo.
+String? _suggestedDayId(WorkoutPlan plan, List<WorkoutLog> history) {
+  final days = plan.days;
+  if (days.length < 2) return null;
+  final last = history.where((w) => w.planId == plan.id).firstOrNull;
+  final from = last == null ? -1 : days.indexWhere((d) => d.id == last.dayId);
+  for (var k = 1; k <= days.length; k++) {
+    final d = days[(from + k) % days.length];
+    if (d.exercises.isNotEmpty) return d.id;
+  }
+  return null;
+}
 
-  final int count;
-  final WorkoutLog last;
+/// Riepilogo dei progressi: allenamenti della settimana, totali, l'ultimo.
+class _ProgressCard extends StatelessWidget {
+  const _ProgressCard({required this.history});
+
+  final List<WorkoutLog> history;
 
   @override
   Widget build(BuildContext context) {
+    final t = S.of(context);
     final theme = Theme.of(context);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final weekStart = today.subtract(Duration(days: today.weekday - 1));
+    final thisWeek = history.where((w) => !w.startedAt.isBefore(weekStart));
+    final last = history.first.startedAt;
+    final lastDays = today
+        .difference(DateTime(last.year, last.month, last.day))
+        .inDays;
+    final lastLabel = t.daysAgo(lastDays);
+    final stats = [
+      ('${thisWeek.length}', t.thisWeek),
+      ('${history.length}', t.totalWorkouts),
+      (
+        lastLabel.characters.first.toUpperCase() +
+            lastLabel.characters.skip(1).string,
+        t.lastWorkout,
+      ),
+    ];
+    final divider = Container(
+      width: 1,
+      height: 36,
+      color: Surfaces.fromContext(context).border,
+    );
     return Card(
-      color: theme.colorScheme.secondaryContainer,
       clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        contentPadding: const EdgeInsets.fromLTRB(20, 10, 16, 10),
-        leading: Icon(
-          Icons.insights,
-          color: theme.colorScheme.primary,
-          size: 32,
-        ),
-        title: Text(
-          S.of(context).yourProgress,
-          style: theme.textTheme.titleMedium,
-        ),
-        subtitle: Text(
-          S.of(context).progressSummary(count, formatDate(last.startedAt)),
-        ),
-        trailing: const Icon(Icons.chevron_right),
+      child: InkWell(
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const ProgressScreen()),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 16, 8, 16),
+          child: Row(
+            children: [
+              for (final (i, (value, label)) in stats.indexed) ...[
+                if (i > 0) divider,
+                Expanded(
+                  child: Column(
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          value,
+                          maxLines: 1,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              Icon(
+                Icons.chevron_right,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -335,22 +395,41 @@ class _DayCard extends StatelessWidget {
     required this.plan,
     required this.day,
     required this.inProgress,
+    required this.progress,
+    required this.suggested,
     required this.lastDone,
   });
 
   final WorkoutPlan plan;
   final WorkoutDay day;
   final bool inProgress;
+
+  /// Serie fatte, se il giorno è in corso.
+  final int progress;
+
+  /// Il giorno consigliato per oggi.
+  final bool suggested;
   final DateTime? lastDone;
 
   @override
   Widget build(BuildContext context) {
+    final t = S.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final n = day.exercises.length;
     final empty = n == 0;
+    final highlight = suggested || inProgress;
     return Card(
       clipBehavior: Clip.antiAlias,
+      shape: highlight
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(kRadius),
+              side: BorderSide(
+                color: scheme.primary.withValues(alpha: 0.55),
+                width: 1.5,
+              ),
+            )
+          : null,
       child: InkWell(
         onTap: () {
           if (empty) {
@@ -365,50 +444,80 @@ class _DayCard extends StatelessWidget {
           }
         },
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 12, 18),
+          padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(day.name, style: theme.textTheme.titleLarge),
+                    if (inProgress || suggested)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: inProgress
+                            ? Pill(
+                                '${t.inProgress} · '
+                                '${t.progress(progress, day.totalSets)}',
+                                icon: Icons.timelapse_rounded,
+                                color: scheme.primary,
+                                onColor: scheme.onPrimary,
+                              )
+                            : Pill(
+                                t.upNext,
+                                icon: Icons.arrow_forward_rounded,
+                                color: scheme.primaryContainer,
+                                onColor: scheme.onPrimaryContainer,
+                              ),
+                      ),
+                    Text(
+                      day.name,
+                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 19),
+                    ),
                     const SizedBox(height: 4),
                     Text(
                       empty
-                          ? S.of(context).noExercisesTapToAdd
-                          : '${S.of(context).exercisesCount(n)} · '
-                                '${S.of(context).sets(day.totalSets)}',
+                          ? t.noExercisesTapToAdd
+                          : '${t.exercisesCount(n)} · ${t.sets(day.totalSets)}',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-                    if (lastDone != null && !inProgress) ...[
+                    if (!empty) ...[
                       const SizedBox(height: 2),
                       Text(
-                        S.of(context).lastTimeOn(formatDate(lastDone!)),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        day.exercises.map((e) => e.name).join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
                       ),
                     ],
-                    if (inProgress) ...[
-                      const SizedBox(height: 8),
-                      Chip(
-                        label: Text(S.of(context).inProgress),
-                        avatar: const Icon(Icons.timelapse, size: 18),
-                        visualDensity: VisualDensity.compact,
-                        side: BorderSide.none,
-                        backgroundColor: scheme.primaryContainer,
+                    if (lastDone != null && !inProgress) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.history_rounded,
+                            size: 15,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              t.lastTimeOn(formatDate(lastDone!)),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ],
                 ),
               ),
-              Icon(
-                empty ? Icons.add_circle_outline : Icons.play_circle_fill,
-                size: 44,
-                color: empty ? scheme.outline : scheme.primary,
+              const SizedBox(width: 12),
+              RoundIcon(
+                icon: empty ? Icons.add_rounded : Icons.play_arrow_rounded,
+                filled: highlight,
               ),
             ],
           ),
@@ -418,6 +527,7 @@ class _DayCard extends StatelessWidget {
   }
 }
 
+/// Allenamento lasciato a metà: in cima alla home, ben visibile.
 class _ResumeCard extends StatelessWidget {
   const _ResumeCard({
     required this.plan,
@@ -431,23 +541,97 @@ class _ResumeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final t = S.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final done = session.doneInDay(day);
     final total = day.totalSets;
-    return Card(
-      color: scheme.primaryContainer,
-      child: ListTile(
-        contentPadding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
-        title: Text(S.of(context).workoutInProgress),
-        subtitle: Text(
-          '${day.name} · ${S.of(context).progress(done, total)}'
-          '${plan.id == AppScope.of(context).state.activePlan?.id ? '' : '\n${plan.name}'}',
-        ),
-        trailing: FilledButton(
-          onPressed: () => openWorkout(context, plan, day),
-          child: Text(S.of(context).resume),
-        ),
+    final otherPlan = plan.id != AppScope.of(context).state.activePlan?.id;
+    final on = scheme.onPrimary;
+    return Material(
+      color: scheme.primary,
+      borderRadius: BorderRadius.circular(kRadius),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
         onTap: () => openWorkout(context, plan, day),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          t.workoutInProgress,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: on.withValues(alpha: 0.85),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          day.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: on,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (otherPlan)
+                          Text(
+                            plan.name,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: on.withValues(alpha: 0.8),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: on,
+                      foregroundColor: scheme.primary,
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                    ),
+                    onPressed: () => openWorkout(context, plan, day),
+                    child: Text(t.resume),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: total == 0 ? 0 : done / total,
+                        minHeight: 6,
+                        color: on,
+                        backgroundColor: on.withValues(alpha: 0.25),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    t.progress(done, total),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: on,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

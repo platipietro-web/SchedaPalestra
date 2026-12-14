@@ -592,8 +592,10 @@ class _Stepper extends StatelessWidget {
     final theme = Theme.of(context);
     return Row(
       children: [
-        IconButton.filledTonal(
-          iconSize: 28,
+        IconButton.filled(
+          style: stepperButtonStyle(context),
+          constraints: const BoxConstraints.tightFor(width: 52, height: 52),
+          iconSize: 26,
           tooltip: t.less(what),
           onPressed: onMinus,
           icon: const Icon(Icons.remove),
@@ -607,8 +609,10 @@ class _Stepper extends StatelessWidget {
             ),
           ),
         ),
-        IconButton.filledTonal(
-          iconSize: 28,
+        IconButton.filled(
+          style: stepperButtonStyle(context),
+          constraints: const BoxConstraints.tightFor(width: 52, height: 52),
+          iconSize: 26,
           tooltip: t.more2(what),
           onPressed: onPlus,
           icon: const Icon(Icons.add),

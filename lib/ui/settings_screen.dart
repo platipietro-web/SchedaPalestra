@@ -13,6 +13,7 @@ import 'privacy_screen.dart';
 import 'pro_screen.dart';
 import 'theme.dart';
 import 'widgets/app_logo.dart';
+import 'widgets/ui_kit.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -243,9 +244,9 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 24, 4, 10),
-      child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+    return SectionHeader(
+      title,
+      padding: const EdgeInsets.fromLTRB(4, 26, 4, 10),
     );
   }
 }
@@ -285,8 +286,12 @@ class _ProCard extends StatelessWidget {
         ),
       );
     }
+    final on = scheme.onPrimary;
     return Card(
-      color: scheme.primaryContainer,
+      color: scheme.primary,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(kRadius),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => requirePro(context, ProReason.general),
@@ -294,10 +299,14 @@ class _ProCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
           child: Row(
             children: [
-              Icon(
-                Icons.workspace_premium,
-                color: scheme.onPrimaryContainer,
-                size: 36,
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: on.withValues(alpha: 0.16),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.workspace_premium, color: on, size: 28),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -307,19 +316,21 @@ class _ProCard extends StatelessWidget {
                     Text(
                       'Scheda Palestra Pro',
                       style: theme.textTheme.titleMedium?.copyWith(
-                        color: scheme.onPrimaryContainer,
+                        color: on,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       S.of(context).proCardText,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onPrimaryContainer,
+                        color: on.withValues(alpha: 0.88),
                       ),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: scheme.onPrimaryContainer),
+              Icon(Icons.chevron_right, color: on),
             ],
           ),
         ),
@@ -345,11 +356,10 @@ class _ColorDot extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     // Colore come apparirebbe davvero nel tema.
-    final color = ColorScheme.fromSeed(
-      seedColor: accent.seed,
-      brightness: theme.brightness,
-      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-    ).primary;
+    final (primary: color, :onPrimary) = accentPreview(
+      accent.seed,
+      theme.brightness,
+    );
     return Semantics(
       button: true,
       selected: selected,
@@ -375,11 +385,11 @@ class _ColorDot extends StatelessWidget {
                 ),
               ),
               child: selected
-                  ? const Icon(Icons.check, color: Colors.white)
+                  ? Icon(Icons.check_rounded, color: onPrimary)
                   : locked
-                  ? const Icon(
-                      Icons.lock_outline,
-                      color: Colors.white,
+                  ? Icon(
+                      Icons.lock_outline_rounded,
+                      color: onPrimary.withValues(alpha: 0.9),
                       size: 20,
                     )
                   : null,

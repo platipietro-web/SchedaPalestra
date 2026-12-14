@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../l10n/strings.dart';
 import '../../models/models.dart';
+import '../theme.dart';
 
 /// Ripetizioni: ±1, minimo 1.
 int? stepReps(int? reps, int direction, {int? fallback}) {
@@ -70,6 +71,10 @@ class ValueStepper extends StatelessWidget {
                                 ?.copyWith(
                                   fontWeight: FontWeight.w800,
                                   height: 1.1,
+                                  letterSpacing: -0.5,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                       ),
                     ),
@@ -113,11 +118,12 @@ class _RoundButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IconButton.filledTonal(
+    return IconButton.filled(
       tooltip: tooltip,
       constraints: BoxConstraints.tightFor(width: size, height: size),
       padding: EdgeInsets.zero,
       iconSize: size * 0.5,
+      style: stepperButtonStyle(context),
       onPressed: onPressed == null
           ? null
           : () {
@@ -127,6 +133,22 @@ class _RoundButton extends StatelessWidget {
       icon: Icon(icon),
     );
   }
+}
+
+/// Pulsanti − e + degli stepper: cerchi chiari con un filo, come i
+/// controlli di iOS (uguali nell'allenamento e nell'editor).
+ButtonStyle stepperButtonStyle(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  final surfaces = Surfaces.fromContext(context);
+  return IconButton.styleFrom(
+    backgroundColor: surfaces.card,
+    foregroundColor: scheme.onSurface,
+    disabledBackgroundColor: surfaces.card.withValues(alpha: 0.5),
+    disabledForegroundColor: scheme.onSurface.withValues(alpha: 0.3),
+    side: BorderSide(color: surfaces.border),
+    shadowColor: Colors.black.withValues(alpha: 0.08),
+    elevation: Theme.of(context).brightness == Brightness.light ? 1 : 0,
+  );
 }
 
 /// Stepper per peso (kg): ± con incremento automatico o fisso, e il valore

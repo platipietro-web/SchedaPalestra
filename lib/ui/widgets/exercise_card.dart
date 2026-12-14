@@ -5,6 +5,7 @@ import '../../l10n/strings.dart';
 import '../../models/models.dart';
 import '../theme.dart';
 import 'set_chips.dart';
+import 'ui_kit.dart';
 import 'value_stepper.dart';
 
 /// Card di un esercizio in allenamento.
@@ -72,7 +73,9 @@ class ExerciseCard extends StatelessWidget {
     final remainingReps = [
       for (var i = doneCount; i < e.sets; i++) e.repsFor(i),
     ];
-    final status = completed
+    // Serie di lavoro finite (resta solo un drop): "Completato", non
+    // "0 × 12 mancanti".
+    final status = completed || remaining <= 0
         ? t.completedScheme(formatScheme(e))
         : doneCount == 0
         ? formatScheme(e)
@@ -81,15 +84,21 @@ class ExerciseCard extends StatelessWidget {
             e.isPyramid ? remainingReps.join('/') : e.reps,
           );
 
-    final details = <(IconData, String)>[
-      if (!open && !completed)
-        (Icons.fitness_center, formatWeight(nextValues.weightKg)),
-      if (e.restSeconds > 0) (Icons.timer_outlined, formatRest(e.restSeconds)),
-      if (e.tempo.isNotEmpty) (Icons.speed, t.tempo(e.tempo)),
-      if (e.warmupSets > 0)
-        (Icons.local_fire_department_outlined, t.warmupsBadge(e.warmupSets)),
-      if (e.dropSets > 0) (Icons.trending_down, t.dropsBadge(e.dropSets)),
-    ];
+    final details = completed
+        ? const <(IconData, String)>[]
+        : <(IconData, String)>[
+            if (!open)
+              (Icons.fitness_center, formatWeight(nextValues.weightKg)),
+            if (e.restSeconds > 0)
+              (Icons.timer_outlined, formatRest(e.restSeconds)),
+            if (e.tempo.isNotEmpty) (Icons.speed, t.tempo(e.tempo)),
+            if (e.warmupSets > 0)
+              (
+                Icons.local_fire_department_outlined,
+                t.warmupsBadge(e.warmupSets),
+              ),
+            if (e.dropSets > 0) (Icons.trending_down, t.dropsBadge(e.dropSets)),
+          ];
 
     return Semantics(
       container: true,
@@ -107,20 +116,12 @@ class ExerciseCard extends StatelessWidget {
             color: open
                 ? scheme.primary
                 : completed
-                ? Colors.transparent
+                ? doneColors.accent.withValues(alpha: 0.18)
                 : surfaces.border,
             width: open ? 2 : 1,
           ),
           // L'esercizio aperto "si stacca" appena dallo sfondo (in chiaro).
-          boxShadow: open && theme.brightness == Brightness.light
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.07),
-                    blurRadius: 20,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : const [],
+          boxShadow: open ? Surfaces.softShadow(context) : const [],
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -129,7 +130,7 @@ class ExerciseCard extends StatelessWidget {
             onTap: open ? null : onTap,
             onLongPress: onMore,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 4, 14),
+              padding: const EdgeInsets.fromLTRB(14, 14, 4, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -148,9 +149,10 @@ class ExerciseCard extends StatelessWidget {
                           children: [
                             if (open)
                               Padding(
-                                padding: const EdgeInsets.only(bottom: 4),
-                                child: _Badge(
-                                  text: t.now,
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Pill(
+                                  t.now,
+                                  strong: true,
                                   color: scheme.primary,
                                   onColor: scheme.onPrimary,
                                 ),
@@ -160,7 +162,8 @@ class ExerciseCard extends StatelessWidget {
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
                                 color: onBackground,
-                                fontSize: 18,
+                                fontSize: 17.5,
+                                letterSpacing: -0.3,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -176,16 +179,17 @@ class ExerciseCard extends StatelessWidget {
                               child: Text(
                                 status,
                                 key: ValueKey(status),
-                                style: theme.textTheme.titleMedium?.copyWith(
+                                style: theme.textTheme.titleSmall?.copyWith(
                                   color: completed
-                                      ? doneColors.accent
+                                      ? doneColors.onContainer
                                       : scheme.primary,
                                   fontWeight: FontWeight.w700,
+                                  fontSize: 15,
                                 ),
                               ),
                             ),
                             if (details.isNotEmpty) ...[
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 8),
                               Wrap(
                                 spacing: 14,
                                 runSpacing: 4,
@@ -194,12 +198,16 @@ class ExerciseCard extends StatelessWidget {
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(icon, size: 16, color: muted),
+                                        Icon(icon, size: 15, color: muted),
                                         const SizedBox(width: 4),
                                         Text(
                                           text,
-                                          style: theme.textTheme.bodyMedium
-                                              ?.copyWith(color: muted),
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: muted,
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w500,
+                                              ),
                                         ),
                                       ],
                                     ),
@@ -242,7 +250,7 @@ class ExerciseCard extends StatelessWidget {
                   if (e.notes.isNotEmpty && !completed) ...[
                     const SizedBox(height: 8),
                     Padding(
-                      padding: EdgeInsets.only(left: open ? 0 : 74, right: 10),
+                      padding: EdgeInsets.only(left: open ? 0 : 70, right: 10),
                       child: Text(
                         e.notes,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -284,7 +292,6 @@ class _StepPanel extends StatelessWidget {
     final t = S.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final doneColors = DoneColors.fromContext(context);
     final e = step.exercise;
     final values = step.values;
     final setIndex = step.kind == SetKind.work ? step.index : 0;
@@ -292,10 +299,10 @@ class _StepPanel extends StatelessWidget {
     final extra = step.kind != SetKind.work;
     final lastWork = lastTime?.workSets ?? const <SetLog>[];
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       decoration: BoxDecoration(
         color: Surfaces.fromContext(context).inset,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -315,9 +322,9 @@ class _StepPanel extends StatelessWidget {
               ],
               Text(
                 step.title,
-                style: theme.textTheme.titleSmall?.copyWith(
+                style: theme.textTheme.labelLarge?.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: extra ? scheme.tertiary : null,
+                  color: extra ? scheme.tertiary : scheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -330,7 +337,7 @@ class _StepPanel extends StatelessWidget {
                 color: scheme.onSurfaceVariant,
               ),
             ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
@@ -365,12 +372,14 @@ class _StepPanel extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: doneColors.accent,
-              foregroundColor: doneColors.onAccent,
               minimumSize: const Size.fromHeight(56),
+              textStyle: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+              ),
             ),
             onPressed: onDone,
             icon: const Icon(Icons.check_rounded, size: 26),
@@ -411,7 +420,7 @@ class _SetsRing extends StatelessWidget {
     final scheme = theme.colorScheme;
     final doneColors = DoneColors.fromContext(context);
     final color = completed ? doneColors.accent : scheme.primary;
-    const size = 60.0;
+    const size = 56.0;
 
     return SizedBox.square(
       dimension: size,
@@ -426,10 +435,12 @@ class _SetsRing extends StatelessWidget {
               dimension: size,
               child: CircularProgressIndicator(
                 value: value,
-                strokeWidth: 6,
+                strokeWidth: 5,
                 strokeCap: StrokeCap.round,
                 color: color,
-                backgroundColor: color.withValues(alpha: 0.18),
+                backgroundColor: completed
+                    ? color.withValues(alpha: 0.18)
+                    : Surfaces.fromContext(context).border,
               ),
             ),
           ),
@@ -450,6 +461,7 @@ class _SetsRing extends StatelessWidget {
                         style: theme.textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w800,
                           color: completed ? color : scheme.onSurface,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                       TextSpan(
@@ -466,37 +478,6 @@ class _SetsRing extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge({
-    required this.text,
-    required this.color,
-    required this.onColor,
-  });
-
-  final String text;
-  final Color color;
-  final Color onColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: onColor,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.6,
-        ),
       ),
     );
   }

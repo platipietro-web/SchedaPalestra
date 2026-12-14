@@ -40,6 +40,18 @@ class RestTimerBar extends StatelessWidget {
   }
 }
 
+/// Colori del pannello del recupero: scuro e ben leggibile da lontano (in
+/// chiaro quasi nero, in scuro grafite con un filo in alto).
+({Color ink, Color onInk}) _inkColors(BuildContext context) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return dark
+      ? (
+          ink: Surfaces.fromContext(context).raised,
+          onInk: Theme.of(context).colorScheme.onSurface,
+        )
+      : (ink: const Color(0xFF1F1C1A), onInk: Colors.white);
+}
+
 class _Panel extends StatelessWidget {
   const _Panel({required this.color, required this.child});
 
@@ -48,12 +60,16 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Material(
       color: color,
-      elevation: 8,
-      shadowColor: Colors.black45,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      elevation: 12,
+      shadowColor: Colors.black.withValues(alpha: 0.5),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        side: dark
+            ? BorderSide(color: Surfaces.fromContext(context).strongBorder)
+            : BorderSide.none,
       ),
       child: SafeArea(
         top: false,
@@ -64,7 +80,7 @@ class _Panel extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 16, 12),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
               child: child,
             ),
           ),
@@ -83,9 +99,10 @@ class _Running extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    const ring = 92.0;
+    final (:ink, :onInk) = _inkColors(context);
+    const ring = 88.0;
     return _Panel(
-      color: scheme.primaryContainer,
+      color: ink,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -100,12 +117,10 @@ class _Running extends StatelessWidget {
                       dimension: ring,
                       child: CircularProgressIndicator(
                         value: rest.fraction,
-                        strokeWidth: 8,
+                        strokeWidth: 7,
                         strokeCap: StrokeCap.round,
-                        color: scheme.onPrimaryContainer,
-                        backgroundColor: scheme.onPrimaryContainer.withValues(
-                          alpha: 0.2,
-                        ),
+                        color: scheme.primary,
+                        backgroundColor: onInk.withValues(alpha: 0.12),
                       ),
                     ),
                     FittedBox(
@@ -119,7 +134,8 @@ class _Running extends StatelessWidget {
                               .restSemantics(rest.remaining.inSeconds),
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.w800,
-                            color: scheme.onPrimaryContainer,
+                            color: onInk,
+                            letterSpacing: -0.5,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -128,7 +144,7 @@ class _Running extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 18),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,20 +153,18 @@ class _Running extends StatelessWidget {
                     Text(
                       S.of(context).rest,
                       style: theme.textTheme.titleLarge?.copyWith(
-                        color: scheme.onPrimaryContainer,
+                        color: onInk,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     if (rest.label.isNotEmpty) ...[
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 4),
                       Text(
                         S.of(context).thenLabel(rest.label),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onPrimaryContainer.withValues(
-                            alpha: 0.8,
-                          ),
+                          color: onInk.withValues(alpha: 0.7),
                         ),
                       ),
                     ],
@@ -159,7 +173,7 @@ class _Running extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
@@ -180,6 +194,7 @@ class _Running extends StatelessWidget {
                 child: _SmallButton(
                   label: S.of(context).skip,
                   icon: Icons.skip_next_rounded,
+                  accent: true,
                   onPressed: rest.skip,
                 ),
               ),
@@ -192,24 +207,37 @@ class _Running extends StatelessWidget {
 }
 
 class _SmallButton extends StatelessWidget {
-  const _SmallButton({required this.label, required this.onPressed, this.icon});
+  const _SmallButton({
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.accent = false,
+  });
 
   final String label;
   final IconData? icon;
   final VoidCallback onPressed;
 
+  /// "Salta": l'azione più usata, nel colore principale.
+  final bool accent;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return FilledButton.tonal(
+    final (ink: _, :onInk) = _inkColors(context);
+    return FilledButton(
       onPressed: onPressed,
       style: FilledButton.styleFrom(
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        backgroundColor: scheme.surface.withValues(alpha: 0.75),
-        foregroundColor: scheme.onSurface,
-        textStyle: Theme.of(context).textTheme.titleSmall
-            ?.copyWith(fontWeight: FontWeight.w800),
+        backgroundColor: accent
+            ? scheme.primary
+            : onInk.withValues(alpha: 0.12),
+        foregroundColor: accent ? scheme.onPrimary : onInk,
+        textStyle: Theme.of(context).textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w800,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
       child: FittedBox(
         fit: BoxFit.scaleDown,

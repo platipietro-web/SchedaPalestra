@@ -560,6 +560,10 @@ class S {
   String get chooseToday =>
       _t('Scegli il giorno di oggi', "Choose today's workout");
   String get yourProgress => _t('I tuoi progressi', 'Your progress');
+  String get upNext => _t('Prossimo', 'Up next');
+  String get thisWeek => _t('Questa settimana', 'This week');
+  String get totalWorkouts => _t('Allenamenti', 'Workouts');
+  String get lastWorkout => _t('Ultimo', 'Last');
   String progressSummary(int count, String date) => isItalian
       ? '${count == 1 ? '1 allenamento' : '$count allenamenti'} · ultimo $date'
       : '${count == 1 ? '1 workout' : '$count workouts'} · last $date';
