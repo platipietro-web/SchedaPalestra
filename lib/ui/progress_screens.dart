@@ -104,7 +104,12 @@ class _ExercisesTab extends StatelessWidget {
     final hidden = state.hiddenBefore(since);
     return ResponsiveBody(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           for (final s in summaries)
             Padding(
@@ -356,7 +361,12 @@ class _WorkoutsTab extends StatelessWidget {
     final hidden = state.hiddenBefore(since);
     return ResponsiveBody(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           for (final log in history)
             Padding(
@@ -492,7 +502,12 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
           body: ResponsiveBody(
             child: points.isEmpty
                 ? ListView(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      16,
+                      16,
+                      16 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     children: [
                       if (hidden > 0)
                         HiddenHistoryCard(count: hidden)
@@ -507,7 +522,12 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
                     ],
                   )
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      8,
+                      16,
+                      32 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     children: [
                       if (metrics.length > 1)
                         SegmentedButton<_Metric>(
@@ -995,7 +1015,12 @@ class WorkoutDetailScreen extends StatelessWidget {
           ),
           body: ResponsiveBody(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                32 + MediaQuery.paddingOf(context).bottom,
+              ),
               children: [
                 Text(
                   _date(context, log.startedAt),

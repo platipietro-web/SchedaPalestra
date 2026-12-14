@@ -59,7 +59,12 @@ class EditDayScreen extends StatelessWidget {
             child: day.exercises.isEmpty
                 ? _EmptyDay(onAdd: () => _addExercise(context))
                 : ReorderableListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      8,
+                      16,
+                      120 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     buildDefaultDragHandles: false,
                     header: Padding(
                       padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),

@@ -68,7 +68,12 @@ class PlansScreen extends StatelessWidget {
             child: plans.isEmpty
                 ? Center(child: Text(S.of(context).noPlans))
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      8,
+                      16,
+                      120 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     children: [
                       for (final p in plans)
                         Padding(

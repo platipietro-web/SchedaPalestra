@@ -18,11 +18,27 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <!-- viewport-fit=cover: senza, Safari riporta env(safe-area-inset-*) a 0.
+       Flutter sostituisce questo tag con il suo: l'opzione viene riaggiunta
+       da lib/ui/platform/web_safe_area_web.dart. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Scheda palestra interattiva: segna le serie e parte il recupero">
+
+  <!-- Colore di sfondo dell'app (tema chiaro / scuro): barra del browser e
+       fondo della pagina prima che parta Flutter. -->
+  <meta name="theme-color" content="#F1EEED" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161312" media="(prefers-color-scheme: dark)">
+  <style>
+    html, body { background-color: #F1EEED; }
+    @media (prefers-color-scheme: dark) {
+      html, body { background-color: #161312; }
+    }
+  </style>
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <!-- default: barra di stato opaca, la pagina parte sotto (iOS 26.1+). -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Scheda Palestra">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 

@@ -34,7 +34,12 @@ class EditPlanScreen extends StatelessWidget {
           ),
           body: ResponsiveBody(
             child: ReorderableListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                120 + MediaQuery.paddingOf(context).bottom,
+              ),
               buildDefaultDragHandles: false,
               header: _PlanHeader(plan: plan),
               itemCount: plan.days.length,

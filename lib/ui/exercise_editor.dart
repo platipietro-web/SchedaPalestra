@@ -124,6 +124,7 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
     final picked = await showModalBottomSheet<LibraryExercise>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => const _LibrarySheet(),
     );
     if (picked == null || !mounted) return;
@@ -167,7 +168,12 @@ class _ExerciseEditorState extends State<ExerciseEditor> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          8,
+          20,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,

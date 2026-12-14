@@ -244,7 +244,12 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       bottomNavigationBar: RestTimerBar(rest: scope.rest),
       body: ResponsiveBody(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            12,
+            16,
+            24 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             if (finished)
               _FinishedCard(
@@ -362,6 +367,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) => ListenableBuilder(
         listenable: state,
         builder: (sheetContext, _) {

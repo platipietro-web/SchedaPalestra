@@ -18,7 +18,12 @@ class PrivacyScreen extends StatelessWidget {
       body: ResponsiveBody(
         child: SelectionArea(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              8,
+              20,
+              40 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               Text(policy.title, style: theme.textTheme.headlineSmall),
               const SizedBox(height: 4),

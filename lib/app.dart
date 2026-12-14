@@ -10,6 +10,7 @@ import 'services/incoming.dart';
 import 'ui/common.dart';
 import 'ui/home_screen.dart';
 import 'ui/language_screen.dart';
+import 'ui/platform/web_safe_area.dart';
 import 'ui/theme.dart';
 
 class SchedaPalestraApp extends StatefulWidget {
@@ -113,6 +114,8 @@ class _SchedaPalestraAppState extends State<SchedaPalestraApp> {
           locale: settings.effectiveLanguage.locale,
           supportedLocales: [for (final l in AppLanguage.values) l.locale],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          // Web su iPhone: aree sicure (Dynamic Island, barra home).
+          builder: (context, child) => WebSafeArea(child: child!),
           home: const _Root(),
         );
       },

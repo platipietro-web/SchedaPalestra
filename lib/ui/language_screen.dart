@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../l10n/strings.dart';
 import 'widgets/app_logo.dart';
+import 'widgets/top_edge_bar.dart';
 
 /// Primo avvio: scelta della lingua (si può cambiare in Impostazioni).
 class LanguageScreen extends StatefulWidget {
@@ -22,6 +23,7 @@ class _LanguageScreenState extends State<LanguageScreen> {
     final t = S(selected);
     final theme = Theme.of(context);
     return Scaffold(
+      appBar: TopEdgeBar.maybeOf(),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

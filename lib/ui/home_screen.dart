@@ -13,6 +13,7 @@ import 'progress_screens.dart';
 import 'qr_screen.dart';
 import 'settings_screen.dart';
 import 'widgets/app_logo.dart';
+import 'widgets/top_edge_bar.dart';
 import 'workout_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -177,7 +178,12 @@ class _PlanHome extends StatelessWidget {
       ),
       body: ResponsiveBody(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            16,
+            32 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             if (session != null && sessionPlan != null && sessionDay != null)
               Padding(
@@ -494,6 +500,7 @@ class _WelcomeScreen extends StatelessWidget {
     final t = S.of(context);
     final state = AppScope.of(context).state;
     return Scaffold(
+      appBar: TopEdgeBar.maybeOf(),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
