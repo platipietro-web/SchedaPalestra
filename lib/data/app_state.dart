@@ -370,6 +370,12 @@ class AppState extends ChangeNotifier {
         'notificationTitle': t.restNotificationTitle,
         'notificationBody': t.restNotificationBody('%@'),
         'notificationGeneric': t.restNotificationGeneric,
+        // Apple Watch.
+        'rest': t.rest,
+        'skip': t.skip,
+        'then': t.thenLabel('%@'),
+        'idleTitle': t.watchIdleTitle,
+        'idleHint': t.watchIdleHint,
       },
     };
   }

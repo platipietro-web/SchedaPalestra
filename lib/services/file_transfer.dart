@@ -64,6 +64,38 @@ class FileTransfer {
     return result.status != ShareResultStatus.dismissed;
   }
 
+  /// Condivide un'immagine PNG (riepilogo dell'allenamento): menu Condividi
+  /// su iPhone e nei browser che lo permettono (Safari su iPhone), altrimenti
+  /// la scarica. Ritorna false se l'utente ha annullato.
+  Future<bool> shareImage(
+    Uint8List png, {
+    required String fileName,
+    Rect? shareOrigin,
+  }) async {
+    final file = XFile.fromData(png, name: fileName, mimeType: 'image/png');
+    try {
+      final result = await SharePlus.instance.share(
+        ShareParams(
+          files: [file],
+          fileNameOverrides: [fileName],
+          sharePositionOrigin: shareOrigin,
+        ),
+      );
+      if (result.status != ShareResultStatus.unavailable) {
+        return result.status != ShareResultStatus.dismissed;
+      }
+    } catch (_) {
+      if (!kIsWeb) rethrow;
+    }
+    // Browser senza menu Condividi (es. computer): si scarica.
+    final uri = await FilePicker.saveFile(
+      fileName: fileName,
+      bytes: png,
+      mimeType: 'image/png',
+    );
+    return uri != null;
+  }
+
   /// Ritorna null se l'utente ha annullato; lancia [FormatException] se il
   /// file non è una scheda o un backup valido.
   Future<ImportedFile?> pickFile() async {

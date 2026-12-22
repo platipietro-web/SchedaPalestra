@@ -192,6 +192,27 @@ class S {
 
   String get endAndBack =>
       _t('Termina e torna alla scheda', 'Finish and go back');
+
+  // Riepilogo da condividere (immagine per le storie)
+  String get shareWorkout => _t('Condividi', 'Share');
+  String get shareSummary => _t('Condividi il riepilogo', 'Share your summary');
+  String get shareWorkoutTitle =>
+      _t("Condividi l'allenamento", 'Share your workout');
+  String get shareStyleDark => _t('Scuro', 'Dark');
+  String get shareStyleLight => _t('Chiaro', 'Light');
+  String get shareStyleColor => _t('Colore', 'Color');
+  String get shareCompleted => _t('Allenamento completato', 'Workout complete');
+  String get shareMinutes => _t('minuti', 'minutes');
+  String shareSetsWord(int n) => _t('serie', n == 1 ? 'set' : 'sets');
+  String get shareKgLifted => _t('kg sollevati', 'kg lifted');
+  String shareExercisesWord(int n) =>
+      _t(n == 1 ? 'esercizio' : 'esercizi', n == 1 ? 'exercise' : 'exercises');
+  String shareMore(int n) => _t(
+    n == 1 ? '+ 1 altro esercizio' : '+ $n altri esercizi',
+    n == 1 ? '+ 1 more exercise' : '+ $n more exercises',
+  );
+  String shareFailed(String error) =>
+      _t('Impossibile condividere: $error', "Couldn't share: $error");
   String get startWorkout => _t('Inizia allenamento', 'Start workout');
   String get superset => _t('SUPERSERIE', 'SUPERSET');
   String get circuit => _t('CIRCUITO', 'CIRCUIT');
@@ -390,6 +411,58 @@ class S {
 
   // ---------------------------------------------------------------------------
   // Progressi
+
+  static const _weekdaysLongIt = [
+    'lunedì',
+    'martedì',
+    'mercoledì',
+    'giovedì',
+    'venerdì',
+    'sabato',
+    'domenica',
+  ];
+  static const _weekdaysLongEn = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
+  static const _monthsLongIt = [
+    'gennaio',
+    'febbraio',
+    'marzo',
+    'aprile',
+    'maggio',
+    'giugno',
+    'luglio',
+    'agosto',
+    'settembre',
+    'ottobre',
+    'novembre',
+    'dicembre',
+  ];
+  static const _monthsLongEn = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  /// "lunedì 22 dicembre" / "Monday, December 22".
+  String longDate(DateTime d) => isItalian
+      ? '${_weekdaysLongIt[d.weekday - 1]} ${d.day} ${_monthsLongIt[d.month - 1]}'
+      : '${_weekdaysLongEn[d.weekday - 1]}, ${_monthsLongEn[d.month - 1]} ${d.day}';
 
   static const _monthsIt = [
     'gen',
@@ -970,6 +1043,14 @@ class S {
       _t('Ora: $label', 'Next: $label');
   String get restNotificationGeneric =>
       _t('Vai con la prossima serie!', 'Time for your next set!');
+
+  // Apple Watch
+  String get watchIdleTitle =>
+      _t('Nessun allenamento in corso', 'No workout in progress');
+  String get watchIdleHint => _t(
+    "Inizia un giorno sull'iPhone e seguilo da qui.",
+    'Start a day on your iPhone and follow it here.',
+  );
 }
 
 /// Tipo di passo per i testi (rispecchia SetKind dei modelli, senza

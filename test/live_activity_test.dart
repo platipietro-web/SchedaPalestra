@@ -88,6 +88,14 @@ void main() {
       expect(drop['nextKey'], endsWith('#d'));
       expect((queue['strings'] as Map)['done'], 'Fatta');
       expect((queue['strings'] as Map)['progress'], '%d/%d serie');
+      // Testi per l'app di Apple Watch.
+      expect((queue['strings'] as Map)['rest'], 'Recupero');
+      expect((queue['strings'] as Map)['skip'], 'Salta');
+      expect((queue['strings'] as Map)['then'], 'Poi: %@');
+      expect(
+        (queue['strings'] as Map)['idleTitle'],
+        'Nessun allenamento in corso',
+      );
 
       state.completeSet(panca);
       rest.start(90, 'Panca piana · serie 2 di 4');

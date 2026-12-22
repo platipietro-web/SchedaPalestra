@@ -50,6 +50,8 @@ Nelle build di sviluppo (debug) c'è "Simula Pro" in Impostazioni e "Simula acqu
 | Apple Salute | Impostazioni → *Salva gli allenamenti in Salute*: allenamento di forza con orario di inizio e fine (solo scrittura) |
 | Storico | ogni allenamento concluso viene salvato (anche se interrotto o dimenticato aperto per più di 6 ore); dettaglio con serie, durata, volume; eliminabile con "Annulla" |
 | Grafici | per esercizio: peso massimo, massimale stimato (Epley), volume (o ripetizioni per gli esercizi a corpo libero); record, ultima volta, progresso |
+| Riepilogo da condividere | a fine allenamento (**Condividi il riepilogo**) o dal dettaglio nello storico: immagine 1080×1920 per le storie, stili Scuro, Chiaro e Colore, con data, minuti, serie, kg sollevati ed esercizi; il contenuto sta nella zona libera delle storie. Funziona anche dalla versione web |
+| Apple Watch | segui l'allenamento dal polso: serie da fare con − peso + e **Fatta**, recupero con anello, **+15s** e **Salta**, vibrazione a fine recupero; con il polso abbassato restano solo le informazioni. Usa gli stessi comandi della schermata di blocco (nessun dato nuovo). Si installa insieme all'app iPhone; con la versione web non funziona |
 | Backup | file con tutte le schede e lo storico; il ripristino **aggiunge** ciò che manca e non cancella niente |
 | Impostazioni | lingua (italiano/inglese), aspetto automatico/chiaro/scuro, colore, Apple Salute, backup, importa, ripristina acquisti |
 | Aspetto | carattere Inter incluso nell'app, card chiare con bordo sottile su sfondo grigio caldo, tema chiaro/scuro automatico, layout centrato sul PC |
@@ -60,7 +62,7 @@ Serve Flutter (testato con 3.47.5).
 
 ```bash
 flutter pub get
-flutter test                 # 77 test (+3 saltati: generatore icone)
+flutter test                 # 88 test (+3 saltati: generatore icone)
 flutter run -d chrome        # versione web su http://localhost:3100
 ```
 
@@ -117,7 +119,11 @@ lib/
   services/file_transfer.dart  esporta/importa file (web e iPhone)
   services/live_activity.dart  stato inviato alla Live Activity
   ui/                          schermate (allenamento, modifica, progressi)
+  ui/share/workout_share.dart  riepilogo dell'allenamento da condividere (immagine per le storie)
 ios/RestActivity/              estensione Live Activity (SwiftUI): aspetto e pulsanti
+ios/Runner/WatchBridge.swift   collegamento con l'app per Apple Watch (stato e comandi)
+ios/WatchApp/                  app per Apple Watch (SwiftUI); stati di prova nel simulatore:
+                               xcrun simctl launch <watch> com.pietroplati.schedaPalestra.watchkitapp -demo set|rest|done|idle
 ios/Runner/RestActivityController.swift  Live Activity: coda delle serie, Fatta, −/+ peso, +15s, Salta (anche ad app chiusa)
 ios/Runner/IncomingController.swift      link dei QR e file .json aperti da WhatsApp/AirDrop/File
 ios/Runner/HealthController.swift        salvataggio degli allenamenti in Salute (HKWorkoutBuilder)

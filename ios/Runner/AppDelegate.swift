@@ -10,6 +10,8 @@ import UserNotifications
   ) -> Bool {
     // Necessario per far suonare la notifica di fine recupero anche con l'app aperta.
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
+    // App per Apple Watch: stato dell'allenamento e comandi dal polso.
+    WatchBridge.shared.activate()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

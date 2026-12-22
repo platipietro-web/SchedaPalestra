@@ -8,6 +8,7 @@ import '../models/models.dart';
 import '../services/pro.dart';
 import 'common.dart';
 import 'pro_screen.dart';
+import 'share/workout_share.dart';
 import 'theme.dart';
 import 'widgets/set_chips.dart';
 
@@ -984,6 +985,12 @@ class WorkoutDetailScreen extends StatelessWidget {
           appBar: AppBar(
             title: Text(log.dayName),
             actions: [
+              IconButton(
+                tooltip: S.of(context).shareWorkout,
+                icon: const Icon(Icons.ios_share_rounded),
+                onPressed: () =>
+                    openWorkoutShare(context, ShareSummary.fromLog(log)),
+              ),
               IconButton(
                 tooltip: S.of(context).deleteFromHistory,
                 icon: const Icon(Icons.delete_outline),

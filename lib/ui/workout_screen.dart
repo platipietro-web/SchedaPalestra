@@ -7,6 +7,7 @@ import '../l10n/strings.dart';
 import '../models/models.dart';
 import 'common.dart';
 import 'progress_screens.dart';
+import 'share/workout_share.dart';
 import 'theme.dart';
 import 'widgets/exercise_card.dart';
 import 'widgets/rest_timer_bar.dart';
@@ -773,6 +774,16 @@ class _FinishedCard extends StatelessWidget {
               ),
               onPressed: onEnd,
               child: Text(t.endAndBack),
+            ),
+            const SizedBox(height: 4),
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: done.onAccent),
+              onPressed: () => openWorkoutShare(
+                context,
+                ShareSummary.fromSession(session, day),
+              ),
+              icon: const Icon(Icons.ios_share_rounded, size: 20),
+              label: Text(t.shareSummary),
             ),
           ],
         ),

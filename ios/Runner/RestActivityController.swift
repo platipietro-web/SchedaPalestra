@@ -54,6 +54,13 @@ struct LiveStrings: Codable {
   /// "Ora: %@".
   var notificationBody: String?
   var notificationGeneric: String?
+  // Apple Watch.
+  var rest: String?
+  var skip: String?
+  /// "Poi: %@".
+  var then: String?
+  var idleTitle: String?
+  var idleHint: String?
 }
 
 struct LiveStep: Codable {
@@ -144,8 +151,11 @@ final class RestActivityController {
       }
       switch call.method {
       case "update":
-        if #available(iOS 16.2, *), let args = call.arguments as? [String: Any] {
-          self.update(args)
+        if let args = call.arguments as? [String: Any] {
+          if #available(iOS 16.2, *) {
+            self.update(args)
+          }
+          self.sendToWatch(args)
         }
         result(nil)
       case "end":
@@ -153,6 +163,7 @@ final class RestActivityController {
         if #available(iOS 16.2, *) {
           self.endAll()
         }
+        WatchBridge.shared.send(["active": false])
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
@@ -334,6 +345,7 @@ final class RestActivityController {
         await activity.update(ActivityContent(state: state, staleDate: restEnd))
       }
     }
+    WatchBridge.shared.send(storedWatchState())
     notifyFlutter("sessionChanged")
   }
 
@@ -370,6 +382,7 @@ final class RestActivityController {
         await activity.update(ActivityContent(state: state, staleDate: state.restEnd))
       }
     }
+    WatchBridge.shared.send(storedWatchState())
     notifyFlutter("sessionChanged")
   }
 
@@ -385,6 +398,7 @@ final class RestActivityController {
         await activity.update(ActivityContent(state: state, staleDate: nil))
       }
     }
+    WatchBridge.shared.send(storedWatchState())
     notifyFlutter("restChanged")
   }
 
@@ -409,7 +423,109 @@ final class RestActivityController {
         await activity.update(ActivityContent(state: state, staleDate: newEnd))
       }
     }
+    WatchBridge.shared.send(storedWatchState())
     notifyFlutter("restChanged")
+  }
+
+  // MARK: - Apple Watch
+
+  /// Colore dell'app, ricordato per i comandi che arrivano con l'app chiusa.
+  private let accentKey = "accento_watch_v1"
+
+  private func sendToWatch(_ args: [String: Any]) {
+    func date(_ key: String) -> Date? {
+      guard let ms = args[key] as? NSNumber else { return nil }
+      return Date(timeIntervalSince1970: ms.doubleValue / 1000)
+    }
+    var queue: LiveQueue?
+    if let raw = args["queue"],
+      let data = try? JSONSerialization.data(withJSONObject: raw)
+    {
+      queue = try? JSONDecoder().decode(LiveQueue.self, from: data)
+    }
+    let accent = (args["accent"] as? NSNumber)?.intValue ?? defaultAccent
+    UserDefaults.standard.set(accent, forKey: accentKey)
+    WatchBridge.shared.send(
+      watchState(
+        queue: queue,
+        restStart: date("restStartMs"),
+        restEnd: date("restEndMs"),
+        finished: args["finished"] as? Bool ?? false,
+        accent: accent
+      )
+    )
+  }
+
+  /// Stato attuale dai dati salvati (coda e recupero), come lo vede la
+  /// schermata di blocco.
+  func storedWatchState() -> [String: Any] {
+    guard let queue = loadQueue() else { return ["active": false] }
+    var restStart: Date?
+    var restEnd: Date?
+    if let json = loadJSON(restKey),
+      let endMs = (json["fineMs"] as? NSNumber)?.doubleValue
+    {
+      let end = Date(timeIntervalSince1970: endMs / 1000)
+      if end > Date() {
+        let total = (json["totale"] as? NSNumber)?.doubleValue ?? 0
+        restEnd = end
+        restStart = end.addingTimeInterval(-total)
+      }
+    }
+    let stored = UserDefaults.standard.object(forKey: accentKey) as? Int
+    return watchState(
+      queue: queue,
+      restStart: restStart,
+      restEnd: restEnd,
+      finished: queue.steps.isEmpty,
+      accent: stored ?? defaultAccent
+    )
+  }
+
+  /// Contenuto per l'app del Watch (solo tipi ammessi da WatchConnectivity).
+  private func watchState(
+    queue: LiveQueue?,
+    restStart: Date?,
+    restEnd: Date?,
+    finished: Bool,
+    accent: Int
+  ) -> [String: Any] {
+    guard let queue else { return ["active": false] }
+    let strings = queue.strings
+    var state: [String: Any] = [
+      "active": true,
+      "day": queue.dayName,
+      "done": queue.done,
+      "total": queue.total,
+      "progress": String(format: strings?.progress ?? "%d/%d serie", queue.done, queue.total),
+      "finished": finished || queue.steps.isEmpty,
+      "accent": accent,
+    ]
+    if let step = queue.steps.first {
+      state["name"] = step.name
+      state["info"] = step.displayTitle
+      state["load"] = step.load(strings)
+      state["kind"] = step.kindName
+      state["next"] = step.displayLabel
+    }
+    if let start = restStart, let end = restEnd, end > start {
+      state["restStart"] = start.timeIntervalSince1970
+      state["restEnd"] = end.timeIntervalSince1970
+    }
+    var labels: [String: String] = [:]
+    labels["done"] = strings?.done
+    labels["skip"] = strings?.skip
+    labels["rest"] = strings?.rest
+    labels["then"] = strings?.then
+    labels["restOver"] = strings?.restOver
+    labels["finished"] = strings?.finished
+    labels["greatJob"] = strings?.greatJob
+    labels["less"] = strings?.less
+    labels["more"] = strings?.more
+    labels["idleTitle"] = strings?.idleTitle
+    labels["idleHint"] = strings?.idleHint
+    state["labels"] = labels
+    return state
   }
 
   // MARK: - Notifica di fine recupero
